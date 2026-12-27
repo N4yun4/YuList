@@ -20,8 +20,8 @@ account and never connects to the internet. Your tasks stay in a file on your co
 - **Settings.** Theme, accent colour, text size, list density, animations, first day of the week,
   the hour a new day starts, open when Windows starts, keep on top, and how done tasks are shown.
 - **Backups.** One a day (the last 7 are kept) and one before all tasks are replaced or deleted.
-  Each can be restored from the settings. A damaged task file is never deleted; the app offers
-  the latest backup.
+  Each can be restored from the settings. If the task file is damaged or missing, the app offers
+  the latest backup. A damaged file is never deleted.
 - **Export and import** as a JSON file.
 - **Keyboard.** Every task action works without a mouse. The shortcuts are listed in
   Settings > Shortcuts.
@@ -55,10 +55,10 @@ build it from source.
 Each release has a `SHA256SUMS.txt`. In PowerShell, in the folder of the download:
 
 ```powershell
-Get-FileHash .\YuList-<version>-windows-x64.exe -Algorithm SHA256
+Get-FileHash .\YuList-*-windows-x64.exe | Format-List
 ```
 
-The hash shown must be the one in `SHA256SUMS.txt`. Upper and lower case do not matter.
+The hash shown for your version must be the one in `SHA256SUMS.txt`. Upper and lower case do not matter.
 
 ## Where your data is
 

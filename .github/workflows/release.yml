@@ -27,9 +27,11 @@ jobs:
           persist-credentials: false
 
       - name: Install Rust
-        run: |
-          rustup toolchain install stable --profile minimal
-          rustup default stable
+        run: rustup toolchain install stable --profile minimal
+
+      # On its own: PowerShell reports only the last command of a step as failed.
+      - name: Use that Rust
+        run: rustup default stable
 
       - name: Check that the tag matches Cargo.toml
         run: |
@@ -38,13 +40,16 @@ jobs:
           if ($env:TAG -cne "v$version") { throw "Tag $env:TAG does not match version $version in Cargo.toml" }
           "VERSION=$version" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
-      # Before the long build, so that a missing section fails at once.
+      # Before the long build, so that a missing or unfinished section fails at once.
       - name: Take the release notes from CHANGELOG.md
         run: |
           $inside = $false
           $notes = foreach ($line in Get-Content CHANGELOG.md -Encoding utf8) {
             if ($line.StartsWith('## ')) { $inside = $line.StartsWith("## [$env:VERSION]") }
             elseif ($inside) { $line }
+            if ($inside -and $line -match 'not released yet') {
+              throw "CHANGELOG.md says that $env:VERSION is not released yet; give it its date first"
+            }
           }
           if (-not ($notes -join '').Trim()) { throw "CHANGELOG.md has no section for $env:VERSION" }
           $notes | Out-File -FilePath (Join-Path $env:RUNNER_TEMP 'notes.md') -Encoding utf8

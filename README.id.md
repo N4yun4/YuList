@@ -23,8 +23,8 @@ disimpan dalam berkas di komputermu sendiri.
   mulainya hari baru, buka saat Windows menyala, selalu di atas jendela lain, dan cara
   menampilkan tugas yang sudah selesai.
 - **Cadangan.** Dibuat sekali sehari (7 yang terakhir disimpan) dan sebelum semua tugas diganti
-  atau dihapus. Masing-masing bisa dipulihkan dari Setelan. Berkas tugas yang rusak tidak pernah
-  dihapus; aplikasi menawarkan cadangan terbaru.
+  atau dihapus. Masing-masing bisa dipulihkan dari Setelan. Kalau berkas tugas rusak atau hilang,
+  aplikasi menawarkan cadangan terbaru. Berkas yang rusak tidak pernah dihapus.
 - **Ekspor dan impor** lewat berkas JSON.
 - **Keyboard.** Semua aksi pada tugas bisa dilakukan tanpa mouse. Daftar pintasannya ada di
   Setelan > Pintasan.
@@ -59,11 +59,11 @@ berbahaya. Kalau berkasnya kamu unduh dari halaman Releases di atas dan checksum
 Setiap rilis menyertakan `SHA256SUMS.txt`. Di PowerShell, dari folder tempat unduhan:
 
 ```powershell
-Get-FileHash .\YuList-<versi>-windows-x64.exe -Algorithm SHA256
+Get-FileHash .\YuList-*-windows-x64.exe | Format-List
 ```
 
-Hash yang tampil harus sama dengan yang ada di `SHA256SUMS.txt`. Huruf besar atau kecil tidak
-berpengaruh.
+Hash yang tampil untuk versimu harus sama dengan yang ada di `SHA256SUMS.txt`. Huruf besar atau
+kecil tidak berpengaruh.
 
 ## Lokasi data
 
