@@ -8,6 +8,8 @@ use super::Settings;
 use crate::domain::{Period, Task};
 
 const FILE: &str = "yulist.redb";
+/// The database is built under this name and renamed once it is complete.
+const DRAFT: &str = "yulist.redb.new";
 const CACHE_BYTES: usize = 4 * 1024 * 1024;
 const SCHEMA: u32 = 1;
 
@@ -79,10 +81,9 @@ pub struct Store {
 impl Store {
     pub fn open(dir: &Path) -> Result<Store, StoreError> {
         std::fs::create_dir_all(dir)?;
-        let db = Database::builder()
-            .set_cache_size(CACHE_BYTES)
-            .create(dir.join(FILE))?;
-        let store = Store { db };
+        let store = Store {
+            db: open_database(dir)?,
+        };
         match store.schema()? {
             None => store.initialize()?,
             Some(SCHEMA) => {}
@@ -212,6 +213,36 @@ impl Store {
         txn.commit()?;
         Ok(())
     }
+}
+
+/// redb reports a file killed halfway through its creation as damaged, so a new database must
+/// not appear under its real name until it is whole.
+fn open_database(dir: &Path) -> Result<Database, StoreError> {
+    let create = |path: &Path| -> Result<Database, StoreError> {
+        Ok(Database::builder()
+            .set_cache_size(CACHE_BYTES)
+            .create(path)?)
+    };
+    let file = dir.join(FILE);
+    if file.try_exists()? {
+        return create(&file);
+    }
+    let draft = dir.join(DRAFT);
+    let db = match create(&draft) {
+        Err(StoreError::Corrupt) => {
+            std::fs::remove_file(&draft)?;
+            create(&draft)?
+        }
+        other => other?,
+    };
+    // Another process may have finished while this one was getting the draft.
+    if file.try_exists()? {
+        drop(db);
+        std::fs::remove_file(&draft)?;
+        return create(&file);
+    }
+    std::fs::rename(&draft, &file)?;
+    Ok(db)
 }
 
 type Tasks<'txn> = Table<'txn, u64, &'static [u8]>;

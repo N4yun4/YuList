@@ -268,3 +268,13 @@ fn unknown_setting_falls_back_alone() {
         }
     );
 }
+
+#[test]
+fn half_made_database_from_a_killed_first_start_is_replaced() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("yulist.redb.new"), [0; 4096]).unwrap();
+
+    let store = Store::open(dir.path()).unwrap();
+    assert_eq!(store.next_id(), Ok(1));
+    assert!(!dir.path().join("yulist.redb.new").exists());
+}
