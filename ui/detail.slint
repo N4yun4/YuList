@@ -51,19 +51,30 @@ export component DetailPanel inherits Rectangle {
         title.focus();
     }
 
+    property <bool> popup-open: calendar.is-open;
+    changed popup-open => { App.popup-open = self.popup-open; }
+
     clip: true;
-    background: Theme.bg;
-    if !root.full: Rectangle {
-        x: 0;
-        width: 1px;
-        background: Theme.line;
+    card := Rectangle {
+        x: root.full ? 20px : 0px;
+        y: 0;
+        width: max(0px, root.width - self.x - 20px);
+        height: root.height - 18px;
+        border-radius: Theme.card-radius;
+        border-width: 1px;
+        border-color: Theme.card-line;
+        background: Theme.card;
     }
 
     VerticalLayout {
-        padding-left: root.full ? 24px : 16px;
-        padding-right: root.full ? 24px : 16px;
-        padding-top: 26px;
-        padding-bottom: 16px;
+        x: card.x;
+        y: 0;
+        width: card.width;
+        height: card.height;
+        padding-left: 12px;
+        padding-right: 12px;
+        padding-top: 10px;
+        padding-bottom: 10px;
 
         HorizontalLayout {
             alignment: root.full ? start : end;
@@ -113,13 +124,20 @@ export component DetailPanel inherits Rectangle {
             icon: Icons.calendar;
             text: App.detail-date;
             clicked => {
-                App.show-calendar();
+                App.show-calendar(App.detail-id);
                 calendar.show();
             }
             calendar := CalendarPopup {
                 x: 0px;
                 y: date.height + 4px;
             }
+        }
+        if App.detail-origin != "": Text {
+            text: @tr("Target of {}", App.detail-origin);
+            height: 20px * Theme.scale;
+            color: Theme.muted;
+            font-size: Theme.small-size;
+            overflow: elide;
         }
         Line {
             label: @tr("Important");

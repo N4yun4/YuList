@@ -1,14 +1,21 @@
 import { Palette } from "std-widgets.slint";
 import { App, Notice, StartProblem, TitleIssue, View } from "app.slint";
-import { NavItem } from "components.slint";
-import { DayView } from "day.slint";
+import { Ghost } from "board.slint";
+import { Sidebar, WindowButtons } from "frame.slint";
 import { Message } from "message.slint";
+import { PageView } from "page.slint";
 import { Prefs, Question } from "prefs.slint";
 import { ProblemScreen } from "problem.slint";
 import { SettingsNav, SettingsQuestion, SettingsView } from "settings.slint";
 import { Theme } from "theme.slint";
 
 export { App, Prefs, Theme }
+
+/// Moves the window; a double click makes it large or small.
+component MoveArea inherits WindowMoveArea {
+    callback double-clicked <=> touch.double-clicked;
+    touch := TouchArea { }
+}
 
 export component MainWindow inherits Window {
     property <bool> ready: App.problem == StartProblem.none;
@@ -17,17 +24,26 @@ export component MainWindow inherits Window {
     property <Notice> notice: App.notice;
     /// Outlives the message, as nothing tells when a focused button goes along with it.
     property <bool> message-has-focus;
+    /// The message went while a menu had the keyboard, which has to go somewhere after that.
+    property <bool> message-left-focus;
+    property <bool> popup-open: App.popup-open;
     property <bool> asking: Prefs.question != Question.none;
+    property <bool> in-settings: App.view == View.settings;
+    /// The glass around the page.
+    property <length> edge: 8px;
+    property <length> side: 208px * max(1, Theme.scale);
 
     title: "YuList";
     icon: @image-url("../assets/icon.png");
     out property <image> app-icon: self.icon;
-    preferred-width: 960px;
-    preferred-height: 640px;
-    min-width: 720px;
-    min-height: 480px;
+    no-frame: true;
+    resize-border-width: root.maximized ? 0px : 5px;
+    preferred-width: 1120px;
+    preferred-height: 720px;
+    min-width: 760px;
+    min-height: 520px;
     always-on-top: App.always-on-top;
-    background: Theme.bg;
+    background: Theme.glass-top;
     default-font-family: App.ui-font;
     default-font-size: Theme.body-size;
     forward-focus: keys;
@@ -36,51 +52,63 @@ export component MainWindow inherits Window {
         Palette.color-scheme = Theme.dark ? ColorScheme.dark : ColorScheme.light;
     }
     public function focus-detail-title() {
-        day.focus-detail-title();
+        page.focus-detail-title();
     }
     public function take-focus() {
         keys.focus();
     }
     function leave-message() {
+        // A menu has the keyboard now and keeps it.
+        root.message-left-focus = App.popup-open;
+        if (App.popup-open) { return; }
         root.message-has-focus = false;
-        if (App.view == View.day) {
-            day.focus-list();
-        } else {
+        if (root.in-settings) {
             keys.focus();
+        } else {
+            page.focus-list();
         }
+    }
+    function toggle-maximized() {
+        root.maximized = !root.maximized;
     }
     init => { root.follow-theme(); }
     changed dark => { root.follow-theme(); }
     // Whatever had the keyboard may be gone now, and shortcuts need something focused.
     changed view => {
-        if (App.view == View.day && App.detail-open && App.detail-issue == TitleIssue.too-long) {
-            day.focus-detail-title();
+        App.popup-open = false;
+        if (!root.in-settings && App.detail-open && App.detail-issue == TitleIssue.too-long) {
+            page.focus-detail-title();
         } else {
             keys.focus();
         }
     }
     changed ready => { keys.focus(); }
     changed notice => { if (root.message-has-focus) { root.leave-message(); } }
+    changed popup-open => {
+        if (!App.popup-open && root.message-left-focus) { root.leave-message(); }
+    }
 
+    Rectangle { background: Theme.glass; }
     keys := FocusScope {
         focus-on-tab-navigation: false;
+        function show(view: View) -> bool {
+            if (App.view != view) { App.show(view); }
+            true
+        }
         // Before the text fields, which have no use for these.
         capture-key-pressed(event) => {
             if (!root.ready || root.asking) { return reject; }
             if (event.modifiers.control && !event.modifiers.alt && !event.modifiers.shift) {
-                if (event.text == ",") {
-                    if (App.view != View.settings) { App.open-settings(); }
-                    return accept;
-                }
-                if (event.text == "1") {
-                    if (App.view != View.day) { App.open-day(); }
-                    return accept;
-                }
+                if (event.text == "," && self.show(View.settings)) { return accept; }
+                if (event.text == "0" && self.show(View.home)) { return accept; }
+                if (event.text == "1" && self.show(View.day)) { return accept; }
+                if (event.text == "2" && self.show(View.week)) { return accept; }
+                if (event.text == "3" && self.show(View.month)) { return accept; }
             }
-            if (App.view != View.day) { return reject; }
+            if (root.in-settings) { return reject; }
             if (event.modifiers.control && !event.modifiers.alt && !event.modifiers.shift) {
                 if (event.text == "n" || event.text == "N") {
-                    day.focus-add();
+                    page.focus-add();
                     return accept;
                 }
                 if (event.text == "t" || event.text == "T") {
@@ -90,11 +118,11 @@ export component MainWindow inherits Window {
             }
             if (event.modifiers.alt && !event.modifiers.control) {
                 if (event.text == Key.LeftArrow) {
-                    App.step-day(-1);
+                    App.step(-1);
                     return accept;
                 }
                 if (event.text == Key.RightArrow) {
-                    App.step-day(1);
+                    App.step(1);
                     return accept;
                 }
             }
@@ -103,9 +131,9 @@ export component MainWindow inherits Window {
         // After them: a field keeps its own arrows and Ctrl+Z.
         key-pressed(event) => {
             if (!root.ready) { return reject; }
-            if (App.view == View.settings) {
+            if (root.in-settings) {
                 if (event.text == Key.Escape) {
-                    App.view = View.day;
+                    App.close-settings();
                     return accept;
                 }
                 // Where nothing uses the arrows, they scroll.
@@ -125,11 +153,11 @@ export component MainWindow inherits Window {
                 return accept;
             }
             if (event.text == Key.Escape) {
-                if (!App.detail-open || App.close-detail()) { day.focus-list(); }
+                if (!App.detail-open || App.close-detail()) { page.focus-list(); }
                 return accept;
             }
             if (event.text == Key.DownArrow || event.text == Key.UpArrow) {
-                day.focus-list();
+                page.focus-list();
                 return accept;
             }
             reject
@@ -137,45 +165,41 @@ export component MainWindow inherits Window {
 
         Rectangle {
             visible: root.ready;
-            sidebar := Rectangle {
+            if !root.in-settings: Sidebar {
                 x: 0;
-                width: 184px * max(1, Theme.scale);
-                visible: App.view == View.day;
-                background: Theme.surface;
-                accessible-role: tab-list;
-                VerticalLayout {
-                    padding: 12px;
-                    padding-top: 20px;
-                    spacing: 4px;
-                    NavItem {
-                        label: @tr("Day");
-                        active: App.view == View.day;
-                        clicked => { App.view = View.day; }
-                    }
-                    Rectangle { vertical-stretch: 1; }
-                    NavItem {
-                        label: @tr("Settings");
-                        active: App.view == View.settings;
-                        clicked => { App.open-settings(); }
-                    }
-                }
+                width: root.side;
+                title-double-clicked => { root.toggle-maximized(); }
             }
-            if App.view == View.settings: SettingsNav {
+            if root.in-settings: SettingsNav {
                 x: 0;
-                width: sidebar.width;
+                width: root.side;
                 focus-lost => { keys.focus(); }
+                title-double-clicked => { root.toggle-maximized(); }
             }
-            content := Rectangle {
-                x: sidebar.width;
-                width: parent.width - sidebar.width;
-                day := DayView { visible: App.view == View.day; }
-                settings := SettingsView { open: App.view == View.settings; }
+            sheet := Rectangle {
+                x: root.side;
+                y: root.edge;
+                width: parent.width - self.x - root.edge;
+                height: parent.height - 2 * root.edge;
+                border-radius: 12px;
+                clip: true;
+                background: App.view == View.home ? Theme.sky : Theme.page;
+                MoveArea {
+                    y: 0;
+                    height: 48px;
+                    double-clicked => { root.toggle-maximized(); }
+                }
+                page := PageView {
+                    visible: !root.in-settings;
+                    buttons: 116px;
+                    rest => { keys.focus(); }
+                }
+                settings := SettingsView { open: root.in-settings; }
                 if App.notice != Notice.none: Message {
-                    property <bool> on-day: App.view == View.day;
-                    property <length> room: self.on-day ? day.message-width : parent.width;
-                    width: min(self.preferred-width, self.room - 64px);
+                    property <length> room: root.in-settings ? parent.width : page.message-width;
+                    width: min(self.preferred-width, self.room - 48px);
                     x: (self.room - self.width) / 2;
-                    y: (self.on-day ? day.message-bottom : parent.height - 24px) - self.height;
+                    y: parent.height - self.height - (App.view == View.home ? 70px * Theme.scale : 20px);
                     changed keeps-focus => { root.message-has-focus = self.keeps-focus; }
                     focus-lost => { root.leave-message(); }
                 }
@@ -190,6 +214,24 @@ export component MainWindow inherits Window {
             accepted => { self.close(true); }
             cancelled => { self.close(false); }
         }
-        if !root.ready: ProblemScreen { }
+        if !root.ready: ProblemScreen {
+            MoveArea {
+                y: 0;
+                height: 48px;
+                double-clicked => { root.toggle-maximized(); }
+            }
+        }
     }
+    WindowButtons {
+        x: parent.width - self.width - root.edge - 10px;
+        y: root.edge + 9px;
+        width: self.preferred-width;
+        height: 30px;
+        ink: root.ready && App.view == View.home ? Theme.on-sky : Theme.text;
+        maximized: root.maximized;
+        minimize => { App.minimize(); }
+        maximize => { root.toggle-maximized(); }
+        close => { root.close(); }
+    }
+    Ghost { }
 }

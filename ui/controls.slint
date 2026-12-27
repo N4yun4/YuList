@@ -148,7 +148,7 @@ export component Swatches inherits Choice {
         padding-bottom: self.padding-top;
         spacing: 12px;
         for which[i] in [
-            AccentColor.green, AccentColor.blue, AccentColor.purple,
+            AccentColor.blue, AccentColor.green, AccentColor.purple,
             AccentColor.orange, AccentColor.pink, AccentColor.gray,
         ]: Swatch {
             which: which;
@@ -273,6 +273,8 @@ export component Select inherits Pressable {
             Icon { commands: Icons.down; }
         }
     }
+    property <bool> list-open: list.is-open;
+    changed list-open => { App.popup-open = self.list-open; }
     list := Options {
         x: root.width - self.width;
         y: root.height + 4px;

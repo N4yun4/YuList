@@ -1,5 +1,6 @@
 use std::path::Path;
 
+use jiff::civil::Date;
 use redb::{
     Builder, Database, ReadableDatabase, ReadableTable, Table, TableDefinition, TableError,
 };
@@ -141,12 +142,21 @@ impl Store {
 
     /// Tasks of one period, sorted by `(order, id)`.
     pub fn in_period(&self, period: Period) -> Result<Vec<Task>, StoreError> {
-        let (kind, start) = period.key();
+        self.between(period, period)
+    }
+
+    /// The tasks of the days from `first` to `last`, day by day. Targets are not among them.
+    pub fn in_days(&self, first: Date, last: Date) -> Result<Vec<Task>, StoreError> {
+        self.between(Period::Day(first), Period::Day(last))
+    }
+
+    fn between(&self, first: Period, last: Period) -> Result<Vec<Task>, StoreError> {
+        let ((kind, start), (last_kind, end)) = (first.key(), last.key());
         let txn = self.db.begin_read()?;
         let tasks = txn.open_table(TASKS)?;
         let index = txn.open_table(BY_PERIOD)?;
         index
-            .range((kind, start, i64::MIN, 0)..=(kind, start, i64::MAX, u64::MAX))?
+            .range((kind, start, i64::MIN, 0)..=(last_kind, end, i64::MAX, u64::MAX))?
             .map(|entry| {
                 let id = entry?.0.value().3;
                 let record = tasks.get(id)?.ok_or(StoreError::Corrupt)?;

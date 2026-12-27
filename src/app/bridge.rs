@@ -1,12 +1,12 @@
 //! Connects the window to the application state.
 
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::rc::{Rc, Weak};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use jiff::civil::{Date, DateTime};
+use jiff::civil::DateTime;
 use jiff::{Timestamp, ZonedDateTime};
 use slint::{
     CloseRequestResponse, ComponentHandle, Model, ModelRc, SharedString, Timer, TimerMode, VecModel,
@@ -14,11 +14,12 @@ use slint::{
 
 use super::calendar::Calendar;
 use super::locale::{self, Lang};
-use super::{ActionError, AppState, rows};
-use crate::domain::{Period, Task, TitleError};
+use super::{ActionError, AppState};
+use crate::domain::{Period, TitleError};
 use crate::platform::{system, window as platform_window};
 use crate::store::{
-    self, Accent, Backup, Density, Motion, Settings, StoreError, TextSize, ThemeChoice, WindowPlace,
+    self, Accent, Backup, Density, Motion, Page, Settings, StoreError, TextSize, ThemeChoice,
+    WindowPlace,
 };
 
 mod data;
@@ -27,6 +28,7 @@ mod detail;
 mod disk_tests;
 mod place;
 mod settings;
+mod show;
 mod start;
 
 slint::include_modules!();
@@ -47,6 +49,9 @@ impl From<slint::PlatformError> for StartError {
         StartError::Window(error)
     }
 }
+
+/// The window has a type with the name `Cell`.
+type Slot<T> = std::cell::Cell<T>;
 
 /// The window and everything behind it.
 pub struct Ui {
@@ -89,21 +94,29 @@ pub fn build_with(dir: &Path, run_value: Option<&str>) -> Result<Ui, StartError>
         dir: dir.to_owned(),
         run_value: run_value.map(str::to_owned),
         state: RefCell::new(None),
-        lang: Cell::new(locale::pick(None, &[])),
+        lang: Slot::new(locale::pick(None, &[])),
         tasks: Rc::default(),
+        week_tasks: Default::default(),
+        week: Rc::default(),
+        month: Rc::default(),
+        days: Rc::default(),
+        next: Rc::default(),
+        shown: Slot::new(None),
+        time: Slot::new(now()),
         calendar: RefCell::new(None),
+        calendar_task: RefCell::default(),
         message_timer: Timer::default(),
         theme_timer: Timer::default(),
         backups: RefCell::default(),
         backup_rows: Rc::default(),
         asked: RefCell::default(),
-        picking: Cell::new(None),
+        picking: Slot::new(None),
         picked: Arc::default(),
         loaded: RefCell::default(),
         warned: RefCell::default(),
         offered: RefCell::default(),
-        backup_failed: Cell::new(false),
-        place: Cell::new(None),
+        backup_failed: Slot::new(false),
+        place: Slot::new(None),
     });
     bridge.connect(&window);
     bridge.open_store();
@@ -114,21 +127,13 @@ pub fn build_with(dir: &Path, run_value: Option<&str>) -> Result<Ui, StartError>
 /// Runs the app until its window is closed.
 pub fn run(dir: &Path, run_value: Option<&str>) {
     let result = build_with(dir, run_value).and_then(|ui| {
-        let tick = |bridge: &Weak<Bridge>| {
-            if let Some(bridge) = bridge.upgrade() {
-                bridge.tick(now());
-            }
-        };
-        let (first, later) = (Rc::downgrade(&ui.bridge), Rc::downgrade(&ui.bridge));
-        let clock = Timer::default();
-        clock.start(TimerMode::Repeated, CLOCK_INTERVAL, move || tick(&later));
         // Soon, for those who only have a quick look, but not before the first frame.
-        Timer::single_shot(FIRST_TICK, move || tick(&first));
+        tick_after(Rc::downgrade(&ui.bridge), FIRST_TICK);
         ui.bridge.watch_theme();
         ui.window.show()?;
         // The native window is created by the event loop, before it runs what is posted to it.
         let dark = ui.window.global::<Theme>().get_dark();
-        let _ = slint::invoke_from_event_loop(move || platform_window::set_dark_title_bar(dark));
+        let _ = slint::invoke_from_event_loop(move || platform_window::dress(dark));
         Ok(slint::run_event_loop()?)
     });
     if let Err(StartError::Window(error)) = result {
@@ -141,6 +146,25 @@ fn now() -> DateTime {
     ZonedDateTime::now().datetime()
 }
 
+/// Goes on every half minute, and when the clock on the home page changes.
+fn tick_after(bridge: Weak<Bridge>, time: Duration) {
+    Timer::single_shot(time, move || {
+        let Some(running) = bridge.upgrade() else {
+            return;
+        };
+        running.tick(now());
+        let left = 60_000
+            - ZonedDateTime::now()
+                .strftime("%S%3f")
+                .to_string()
+                .parse()
+                .unwrap_or(0);
+        // A little later: a timer may be early.
+        let minute = Duration::from_millis(left + 20);
+        tick_after(bridge, minute.min(CLOCK_INTERVAL));
+    });
+}
+
 pub(crate) struct Bridge {
     window: slint::Weak<MainWindow>,
     dir: PathBuf,
@@ -148,9 +172,23 @@ pub(crate) struct Bridge {
     run_value: Option<String>,
     /// `None` while there is a start problem.
     state: RefCell<Option<AppState>>,
-    lang: Cell<&'static Lang>,
+    lang: Slot<&'static Lang>,
+    /// The tasks of the day, or the targets of the week or month.
     tasks: Rc<VecModel<TaskRow>>,
+    /// The tasks of the days of the week, and of the week as a whole.
+    week_tasks: [Rc<VecModel<TaskRow>>; show::WHOLE_WEEK + 1],
+    week: Rc<VecModel<Cell>>,
+    month: Rc<VecModel<Cell>>,
+    /// The week in the sidebar.
+    days: Rc<VecModel<Cell>>,
+    next: Rc<VecModel<TaskRow>>,
+    /// What the lists hold now.
+    shown: Slot<Option<Period>>,
+    /// When the clock last ticked.
+    time: Slot<DateTime>,
     calendar: RefCell<Option<Calendar>>,
+    /// The id of the task it is open for.
+    calendar_task: RefCell<SharedString>,
     message_timer: Timer,
     /// Runs only while the theme follows Windows.
     theme_timer: Timer,
@@ -160,7 +198,7 @@ pub(crate) struct Bridge {
     /// The file the open question is about.
     asked: RefCell<Option<PathBuf>>,
     /// What the open file dialog is for. Its answer comes from another thread.
-    picking: Cell<Option<data::Purpose>>,
+    picking: Slot<Option<data::Purpose>>,
     picked: Arc<Mutex<Option<PathBuf>>>,
     /// The stored title and note as the panel last got them. Text that differs is unsaved.
     loaded: RefCell<Option<(SharedString, SharedString)>>,
@@ -169,9 +207,9 @@ pub(crate) struct Bridge {
     /// The backup that the recovery screen offers.
     offered: RefCell<Option<PathBuf>>,
     /// A failing backup is reported once, not every half minute.
-    backup_failed: Cell<bool>,
+    backup_failed: Slot<bool>,
     /// Where the window was when it was last neither maximized nor minimized.
-    place: Cell<Option<WindowPlace>>,
+    place: Slot<Option<WindowPlace>>,
 }
 
 impl Bridge {
@@ -187,6 +225,10 @@ impl Bridge {
     fn connect(self: &Rc<Self>, window: &MainWindow) {
         let app = window.global::<App>();
         app.set_tasks(ModelRc::from(self.tasks.clone()));
+        app.set_week(ModelRc::from(self.week.clone()));
+        app.set_month(ModelRc::from(self.month.clone()));
+        app.set_days(ModelRc::from(self.days.clone()));
+        app.set_next(ModelRc::from(self.next.clone()));
         app.set_data_folder(self.dir.to_string_lossy().as_ref().into());
         app.on_font_for(|text| locale::font_for(&text).into());
 
@@ -200,15 +242,18 @@ impl Bridge {
             )+};
         }
         on! { app:
-            on_open_day() => open_day;
-            on_open_settings() => open_settings;
-            on_step_day(days) => step_day;
+            on_show(view) => show;
+            on_close_settings() => close_settings;
+            on_minimize() => minimize;
+            on_open_day(key) => open_day;
+            on_step(by) => step;
             on_go_today() => go_today;
             on_add(title) => add;
             on_toggle(id) => toggle;
             on_toggle_important(id) => toggle_important;
-            on_move(id, index) => move_to;
+            on_move(id, index) => reorder;
             on_move_by(id, rows) => move_by;
+            on_move_to(id, key) => move_to;
             on_delete(id) => delete;
             on_undo() => undo;
             on_dismiss_notice() => dismiss_notice;
@@ -216,10 +261,12 @@ impl Bridge {
             on_close_detail() => close_detail;
             on_check_title() => check_title;
             on_leave_field() => leave_field;
-            on_show_calendar() => show_calendar;
+            on_show_calendar(id) => show_calendar;
             on_calendar_step_days(days) => calendar_step_days;
             on_calendar_step_months(months) => calendar_step_months;
             on_pick_day(index) => pick_day;
+            on_pick_week() => pick_week;
+            on_pick_month() => pick_month;
             on_restore_backup() => restore_backup;
             on_start_empty() => start_empty;
             on_try_again() => open_store;
@@ -291,12 +338,13 @@ impl Bridge {
             ThemeChoice::Light | ThemeChoice::Dark => self.theme_timer.stop(),
         }
         self.show_choices(settings);
+        self.show_clock();
         self.refresh();
     }
 
     fn set_dark(&self, dark: bool) {
         self.ui(|window, _| window.global::<Theme>().set_dark(dark));
-        platform_window::set_dark_title_bar(dark);
+        platform_window::dress(dark);
     }
 
     /// From now on a theme that follows Windows changes along with it.
@@ -323,6 +371,8 @@ impl Bridge {
     }
 
     fn tick(&self, now: DateTime) {
+        self.time.set(now);
+        self.show_clock();
         // Before the backup, which then has the note as well.
         self.save_note();
         let Some((rolled, backup)) = self.state.borrow_mut().as_mut().map(|state| {
@@ -348,21 +398,61 @@ impl Bridge {
 
     // The day
 
-    /// Text that cannot be saved is no reason to stay elsewhere: this is where it is.
-    fn open_day(&self) {
-        self.leave_detail();
-        self.ui(|_, app| app.set_view(View::Day));
+    fn show(&self, view: View) {
+        let Some(page) = show::page_of(view) else {
+            self.open_settings();
+            return;
+        };
+        let shown = self.state.borrow().as_ref().map(AppState::page);
+        // Back from the settings, an open task is still open.
+        if shown == Some(page) {
+            self.close_settings();
+            return;
+        }
+        if !self.close_detail() {
+            self.show_page_view();
+            return;
+        }
+        self.ui(|_, app| app.set_view(view));
+        self.change(|state| state.show(page));
     }
 
-    fn step_day(&self, days: i32) {
-        self.change_day(|state| state.step(days.into()));
+    /// Text that cannot be saved is no reason to stay in the settings: this is where it is.
+    fn close_settings(&self) {
+        self.leave_detail();
+        self.show_page_view();
+    }
+
+    fn minimize(&self) {
+        platform_window::minimize();
+    }
+
+    fn show_page_view(&self) {
+        let page = self.state.borrow().as_ref().map(AppState::page);
+        if let Some(page) = page {
+            self.ui(|_, app| app.set_view(show::view_of(page)));
+        }
+    }
+
+    fn open_day(&self, key: SharedString) {
+        if let Some(Period::Day(date)) = show::period_of(&key) {
+            self.change(|state| {
+                state.show(Page::Day);
+                state.select(date);
+            });
+        }
+    }
+
+    fn step(&self, by: i32) {
+        self.change(|state| state.step(by.into()));
     }
 
     fn go_today(&self) {
-        self.change_day(|state| state.select(state.today()));
+        self.change(|state| state.select(state.today()));
     }
 
-    fn change_day(&self, change: impl FnOnce(&mut AppState)) {
+    /// Shows something else, unless the open task has text that cannot be saved.
+    fn change(&self, change: impl FnOnce(&mut AppState)) {
         if !self.close_detail() {
             return;
         }
@@ -377,12 +467,25 @@ impl Bridge {
         if title.trim().is_empty() {
             return -1;
         }
-        match self.act(|state| state.add(&title, Timestamp::now())) {
+        // In the week, one of the cards is the one that tasks go to.
+        let chosen = self.ui(|_, app| app.get_cell());
+        let chosen = usize::try_from(chosen).unwrap_or(show::WHOLE_WEEK);
+        let card = self.week.row_data(chosen);
+        let period = card.and_then(|card| show::period_of(&card.key));
+        let result = self.act(|state| {
+            let period = match state.page() {
+                Page::Week => period.unwrap_or(state.period()),
+                _ => state.period(),
+            };
+            state.add_to(&title, period, Timestamp::now())
+        });
+        match result {
             Some(Ok(id)) => {
-                let row = self.index_of(&id.to_string()).unwrap_or(0);
+                let (cell, row) = self.locate(&id.to_string()).unwrap_or((chosen as i32, 0));
                 self.ui(|_, app| {
                     // The marked row belongs to the open task, if there is one.
                     if !app.get_detail_open() {
+                        app.set_cell(cell);
                         app.set_current(row);
                     }
                 });
@@ -403,19 +506,22 @@ impl Bridge {
     fn toggle_important(&self, id: SharedString) {
         self.act_on(&id, |state, id| {
             let task = state.store().get(id)?.ok_or(ActionError::Missing)?;
-            let date = date_of(&task, state);
-            state.edit(id, &task.title, &task.note, !task.important, date)
+            state.edit(id, &task.title, &task.note, !task.important)
         });
     }
 
-    fn move_to(&self, id: SharedString, index: i32) {
+    fn reorder(&self, id: SharedString, index: i32) {
         let index = usize::try_from(index).unwrap_or(0);
         self.act_on(&id, |state, id| state.reorder(id, index));
     }
 
     fn move_by(&self, id: SharedString, rows: i32) {
-        if let Some(index) = self.index_of(&id) {
-            self.move_to(id, index.saturating_add(rows));
+        self.act_on(&id, |state, id| state.shift(id, rows.into()));
+    }
+
+    fn move_to(&self, id: SharedString, key: SharedString) {
+        if let Some(period) = show::period_of(&key) {
+            self.act_on(&id, |state, id| state.move_to(id, period));
         }
     }
 
@@ -522,71 +628,6 @@ impl Bridge {
         self.ui(|_, app| app.set_notice(Notice::None));
     }
 
-    /// Shows the stored state: the day, its tasks and the open task.
-    fn refresh(&self) {
-        let mut stored = self.stored_day();
-        if matches!(stored, Err(StoreError::Io(_))) {
-            if !self.reopen() {
-                return;
-            }
-            stored = self.stored_day();
-        }
-        let unreadable = stored.is_err();
-        let (tasks, (done, total)) = stored.unwrap_or_default();
-        let Some((day, is_today)) = self
-            .state
-            .borrow()
-            .as_ref()
-            .map(|state| (state.selected(), state.selected() == state.today()))
-        else {
-            return;
-        };
-        let open_task = self.detail_task();
-        let title = locale::day_title(self.lang.get(), day);
-        self.ui(|_, app| {
-            let old_index = app.get_current();
-            let old_id = self.id_at(old_index);
-            let same_day = app.get_day_title() == title.as_str();
-            rows::sync(&self.tasks, tasks.iter().map(rows::row).collect());
-            app.set_day_title(title.into());
-            app.set_day_unreadable(unreadable);
-            app.set_is_today(is_today);
-            app.set_done_count(done as i32);
-            app.set_total_count(total as i32);
-            // Follow the chosen task. If it was deleted, stay at its place in the list; if it
-            // is still open but on another day, no row stands for it.
-            let index = old_id.and_then(|id| self.index_of(&id));
-            let last = self.tasks.row_count() as i32 - 1;
-            app.set_current(match index {
-                Some(index) => index,
-                None if same_day && matches!(open_task, Ok(None)) => old_index.min(last),
-                None => -1,
-            });
-        });
-        // A task that cannot be read leaves the panel as it is, with what was typed there.
-        if let Ok(task) = open_task {
-            self.show_detail(task);
-        }
-    }
-
-    /// The tasks of the selected day and its progress.
-    fn stored_day(&self) -> Result<(Vec<Task>, (usize, usize)), StoreError> {
-        match self.state.borrow().as_ref() {
-            Some(state) => Ok((state.tasks()?, state.progress()?)),
-            None => Ok(Default::default()),
-        }
-    }
-
-    fn id_at(&self, index: i32) -> Option<SharedString> {
-        let index = usize::try_from(index).ok()?;
-        self.tasks.row_data(index).map(|row| row.id)
-    }
-
-    fn index_of(&self, id: &str) -> Option<i32> {
-        let index = self.tasks.iter().position(|row| row.id == id)?;
-        index.try_into().ok()
-    }
-
     // The end
 
     /// Returns whether the window may go. It stays once for text that would be lost.
@@ -594,7 +635,7 @@ impl Bridge {
         if !self.leave_detail() {
             let text = self.ui(|_, app| Some((app.get_detail_title(), app.get_detail_note())));
             if self.warned.replace(text.clone()) != text {
-                self.ui(|_, app| app.set_view(View::Day));
+                self.show_page_view();
                 return false;
             }
         }
@@ -630,13 +671,6 @@ fn issue(error: &TitleError) -> TitleIssue {
     match error {
         TitleError::Empty => TitleIssue::Empty,
         TitleError::TooLong => TitleIssue::TooLong,
-    }
-}
-
-fn date_of(task: &Task, state: &AppState) -> Date {
-    match task.period {
-        Period::Day(date) => date,
-        Period::Week(_) | Period::Month { .. } => state.selected(),
     }
 }
 

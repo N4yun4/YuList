@@ -1,4 +1,4 @@
-import { App, View } from "app.slint";
+import { App } from "app.slint";
 import { Icon, Icons, NavItem, Pressable, ScrollBar } from "components.slint";
 import { ConfirmDialog, Segmented, Select, SettingRow, Swatches, Toggle } from "controls.slint";
 import { Prefs, Question, Section, Setting } from "prefs.slint";
@@ -31,15 +31,20 @@ component BackItem inherits Pressable {
 export component SettingsNav inherits Rectangle {
     /// Another section was chosen with the mouse. What had the keyboard may be gone.
     callback focus-lost();
-    background: Theme.surface;
+    callback title-double-clicked();
     accessible-role: tab-list;
+    WindowMoveArea {
+        height: 48px;
+        y: 0;
+        TouchArea { double-clicked => { root.title-double-clicked(); } }
+    }
     VerticalLayout {
-        padding: 12px;
-        padding-top: 20px;
+        padding: 10px;
+        padding-top: 12px;
         spacing: 4px;
         BackItem {
             label: @tr("Back");
-            clicked => { App.view = View.day; }
+            clicked => { App.close-settings(); }
         }
         Rectangle { height: 8px; }
         for item in [
@@ -90,6 +95,15 @@ component GeneralPage inherits VerticalLayout {
             options: Prefs.hours;
             current: Prefs.now.day-start;
             chosen(option) => { Prefs.choose(Setting.day-start, option); }
+        }
+    }
+    first-page := SettingRow {
+        label: @tr("YuList opens with");
+        Select {
+            label: first-page.label;
+            options: [@tr("Home"), @tr("Day"), @tr("Week"), @tr("Month")];
+            current: Prefs.now.first-page;
+            chosen(option) => { Prefs.choose(Setting.first-page, option); }
         }
     }
     autostart := SettingRow {
@@ -207,7 +221,7 @@ export component SettingsView inherits Rectangle {
     Text {
         x: 32px;
         y: 26px;
-        width: parent.width - 64px;
+        width: parent.width - 64px - 116px;
         text: Prefs.section == Section.general ? @tr("General")
             : Prefs.section == Section.appearance ? @tr("Appearance")
             : Prefs.section == Section.tasks ? @tr("Tasks")

@@ -1,0 +1,167 @@
+import { App, View } from "app.slint";
+import { TextButton } from "components.slint";
+import { DayView } from "day.slint";
+import { DetailPanel } from "detail.slint";
+import { Notch } from "frame.slint";
+import { HomeView } from "home.slint";
+import { MonthView } from "month.slint";
+import { Theme } from "theme.slint";
+import { WeekView } from "week.slint";
+
+/// The home page, or a day, week or month, with the field for new tasks and the open task.
+export component PageView inherits Rectangle {
+    /// Room at the top right that belongs to the buttons of the window.
+    in property <length> buttons;
+    /// The home page has no list that could take the keyboard.
+    callback rest();
+
+    property <bool> at-home: App.view == View.home;
+    property <bool> on-day: App.view == View.day;
+    property <bool> on-week: App.view == View.week;
+    property <bool> on-month: App.view == View.month;
+    property <bool> wide: self.width >= 640px * Theme.scale;
+    property <length> panel-width: !App.detail-open || root.at-home ? 0px
+        : root.wide ? 320px * Theme.scale : self.width;
+    property <bool> covered: root.panel-width > 0px && !root.wide;
+    property <bool> panel-open: App.detail-open;
+    /// Where messages go: over the end of the list, or over the panel when that covers it.
+    out property <length> message-width: root.wide ? root.width - root.panel-width : root.width;
+    property <length> body-top: head.y + head.height + 12px;
+
+    public function focus-add() {
+        if (root.covered && !App.close-detail()) { return; }
+        add.focus();
+    }
+    public function focus-list() {
+        root.focus-body(true);
+    }
+    public function focus-detail-title() {
+        detail.focus-title();
+    }
+    function focus-body(with-ring: bool) {
+        if (root.covered) {
+            detail.focus-title();
+        } else if (root.on-day) {
+            day.take-focus(with-ring);
+        } else if (root.on-week) {
+            week.take-focus(with-ring);
+        } else if (root.on-month) {
+            month.take-focus(with-ring);
+        } else {
+            root.rest();
+        }
+    }
+    function open(id: string, by-keyboard: bool) {
+        if (!App.open-detail(id)) { return; }
+        if (by-keyboard || !root.wide) {
+            detail.focus-title();
+        } else {
+            root.focus-body(false);
+        }
+    }
+
+    // A field that disappears takes the keyboard with it, shortcuts included. In the settings the
+    // keyboard is somewhere else, and nothing hidden may take it.
+    changed covered => { if (self.visible && self.covered) { detail.focus-title(); } }
+    changed panel-open => {
+        if (self.visible && !self.panel-open && !day.has-focus && !week.has-focus && !month.has-focus
+            && !add.has-focus) {
+            root.focus-body(false);
+        }
+    }
+
+    HomeView {
+        visible: root.at-home;
+        open(id) => {
+            App.show(View.day);
+            root.open(id, false);
+        }
+    }
+    head := HorizontalLayout {
+        x: 28px;
+        y: 42px * Theme.scale + 16px;
+        width: root.message-width - 56px;
+        height: self.preferred-height;
+        visible: !root.at-home && !root.covered;
+        spacing: 8px;
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 2px;
+            Text {
+                text: App.title;
+                color: Theme.text;
+                font-size: Theme.title-size;
+                font-weight: 600;
+                wrap: word-wrap;
+            }
+            if root.on-week && App.unreadable: Text {
+                text: @tr("The tasks could not be read");
+                color: Theme.warning;
+                accessible-live-region: polite;
+            }
+            // Weeks and months count their targets where those are.
+            if root.on-day: Text {
+                // The line keeps its height on an empty day.
+                text: App.total-count == 0 ? " " : @tr("{0} of {1} done", App.done-count, App.total-count);
+                color: Theme.muted;
+                font-size: Theme.small-size;
+            }
+        }
+        VerticalLayout {
+            horizontal-stretch: 0;
+            alignment: start;
+            if !App.is-current: TextButton {
+                label: @tr("Today");
+                clicked => {
+                    if (self.has-focus) { root.focus-list(); }
+                    App.go-today();
+                }
+            }
+        }
+    }
+    day := DayView {
+        y: root.body-top;
+        x: 0;
+        width: root.message-width;
+        height: root.height - self.y - 12px;
+        visible: root.on-day && !root.covered;
+        open(id, by-keyboard) => { root.open(id, by-keyboard); }
+    }
+    week := WeekView {
+        y: root.body-top;
+        x: 0;
+        width: root.message-width;
+        height: root.height - self.y;
+        visible: root.on-week && !root.covered;
+        open(id, by-keyboard) => { root.open(id, by-keyboard); }
+        add => { root.focus-add(); }
+    }
+    month := MonthView {
+        y: root.body-top;
+        height: root.height - self.y;
+        visible: root.on-month && !root.covered;
+        covered: root.wide ? root.panel-width : 0px;
+        open(id, by-keyboard) => { root.open(id, by-keyboard); }
+    }
+    detail := DetailPanel {
+        x: root.width - self.width;
+        y: 42px * Theme.scale + 12px;
+        width: root.panel-width;
+        height: root.height - self.y;
+        visible: root.panel-width > 0px;
+        full: !root.wide;
+        closed => { if (App.close-detail()) { root.focus-body(true); } }
+    }
+    add := Notch {
+        y: 0;
+        width: clamp(root.width * 0.52, 260px, 520px * Theme.scale);
+        x: min((root.width - self.width) / 2, root.width - root.buttons - self.width - 4px);
+        visible: !root.covered;
+        target: root.at-home ? @tr("Today")
+            : root.on-day ? (App.is-current ? @tr("Today") : "")
+            : root.on-month ? (App.is-current ? @tr("This month") : App.title)
+            : App.cell < 7 ? App.week[App.cell].weekday + " " + App.week[App.cell].number
+            : App.is-current ? @tr("This week") : @tr("Any day");
+        added(row) => { if (root.on-day) { day.reveal(row); } }
+    }
+}

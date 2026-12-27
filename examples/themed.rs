@@ -9,7 +9,7 @@ use std::path::Path;
 use slint::ComponentHandle;
 use yulist::app::bridge::{self, App, Theme};
 use yulist::app::locale;
-use yulist::platform::window::set_dark_title_bar;
+use yulist::platform::window::dress;
 use yulist::store;
 
 fn main() {
@@ -30,6 +30,6 @@ fn main() {
         }
     }
     ui.window().show().unwrap();
-    slint::invoke_from_event_loop(move || set_dark_title_bar(dark)).unwrap();
+    slint::invoke_from_event_loop(move || dress(dark)).unwrap();
     slint::run_event_loop().unwrap();
 }

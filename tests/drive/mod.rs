@@ -11,12 +11,13 @@ use slint::platform::{Key, PointerEventButton, WindowEvent};
 use slint::{ComponentHandle, SharedString};
 use tempfile::TempDir;
 
-use super::{AppState, FirstDay, Settings, Store, Task, ThemeChoice, Ui, build};
+use super::{AppState, FirstDay, Page, Settings, Store, Task, ThemeChoice, Ui, build};
 
 pub fn english() -> Settings {
     Settings {
         language: Some("en".into()),
         first_day: FirstDay::Monday,
+        first_page: Page::Day,
         theme: ThemeChoice::Light,
         ..Settings::default()
     }
@@ -48,6 +49,30 @@ pub fn start(titles: &[&str]) -> (TempDir, Ui) {
     seed(dir.path(), english(), titles);
     let ui = open(dir.path());
     (dir, ui)
+}
+
+/// The buttons of the page, without those of the window.
+pub fn choices(ui: &Ui) -> Vec<ElementHandle> {
+    let mut buttons = by_role(ui, AccessibleRole::Button);
+    let window = [
+        "Minimize",
+        "Maximize",
+        "Close YuList",
+        "Kecilkan",
+        "Besarkan",
+        "Tutup YuList",
+    ];
+    buttons.retain(|button| {
+        let label = button.accessible_label().unwrap_or_default();
+        !window.contains(&label.as_str())
+    });
+    buttons
+}
+
+/// The tasks of today. After a recovery the settings are new, and with them the first page.
+pub fn day_rows(ui: &Ui) -> Vec<String> {
+    press_with(ui, Key::Control, '1');
+    rows(ui)
 }
 
 /// What is on disk once the app has let go of it.

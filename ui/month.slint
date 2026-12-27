@@ -1,0 +1,263 @@
+import { App, Cell, TaskRow } from "app.slint";
+import { Drag, SlimList, TaskKeys } from "board.slint";
+import { FocusRing } from "components.slint";
+import { Theme } from "theme.slint";
+
+component MonthDay inherits Rectangle {
+    in property <Cell> day;
+    in property <bool> current;
+    callback clicked();
+    property <length> line: 17px * Theme.scale;
+    property <length> head: 24px * Theme.scale;
+    /// Titles need some width. Below it, dots say how much there is.
+    property <bool> words: self.width >= 82px * Theme.scale && root.slots >= 1;
+    property <int> slots: floor((self.height - root.head - 3px) / root.line);
+    /// At most three, and one less where the line for the others would not fit.
+    property <int> fit: root.day.total <= min(root.slots, 3) ? root.day.total : clamp(root.slots - 1, 0, 3);
+    property <bool> target: Drag.over(self.absolute-position, self.width, self.height);
+
+    border-radius: 9px;
+    background: root.target ? Theme.card-over : touch.has-hover ? Theme.card-over
+        : root.day.in-month ? Theme.card : transparent;
+    border-width: root.target ? 2px : 0px;
+    border-color: Theme.accent;
+    clip: true;
+    accessible-role: button;
+    accessible-label: root.day.label;
+    accessible-description: root.day.total == 0 ? "" : @tr("{0} of {1} done", root.day.done, root.day.total);
+    accessible-action-default => { root.clicked(); }
+
+    Rectangle {
+        x: 4px;
+        y: 3px;
+        width: 26px * Theme.scale;
+        height: 20px * Theme.scale;
+        border-radius: self.height / 2;
+        background: root.day.today ? Theme.accent : transparent;
+        Text {
+            text: root.day.number;
+            color: root.day.today ? Theme.on-accent : root.day.in-month ? Theme.text : Theme.muted;
+            font-size: Theme.small-size;
+            font-weight: root.day.today || root.day.in-month ? 600 : 400;
+            accessible-role: none;
+        }
+    }
+    if root.words: Rectangle {
+        y: root.head;
+        height: parent.height - self.y;
+        for task[i] in root.day.tasks: Text {
+            visible: i < root.fit;
+            x: task.important && !task.done ? 15px : 8px;
+            y: i * root.line;
+            width: parent.width - self.x - 4px;
+            height: root.line;
+            text: task.title;
+            font-family: App.font-for(task.title);
+            font-size: 11.5px * Theme.scale;
+            color: task.done ? Theme.muted : Theme.text;
+            vertical-alignment: center;
+            overflow: elide;
+            accessible-role: none;
+        }
+        for task[i] in root.day.tasks: Rectangle {
+            visible: i < root.fit && task.important && !task.done;
+            x: 7px;
+            y: (i + 0.5) * root.line - 2px;
+            width: 5px;
+            height: 5px;
+            border-radius: 2.5px;
+            background: Theme.accent;
+        }
+        if root.day.total > root.fit: Text {
+            x: 8px;
+            y: root.fit * root.line;
+            width: parent.width - 12px;
+            height: root.line;
+            text: root.fit == 0 ? @tr("{n} task" | "{n} tasks" % root.day.total)
+                : @tr("+{} more", root.day.total - root.fit);
+            color: Theme.muted;
+            font-size: 11px * Theme.scale;
+            vertical-alignment: center;
+            overflow: elide;
+            accessible-role: none;
+        }
+    }
+    if !root.words: HorizontalLayout {
+        y: min(root.head + 3px, parent.height - 8px);
+        height: 5px;
+        alignment: start;
+        padding-left: 9px;
+        spacing: 3px;
+        for task[i] in root.day.tasks: Rectangle {
+            visible: (i + 1) * 8px <= root.width - 14px;
+            width: 5px;
+            border-radius: 2.5px;
+            background: task.done ? Theme.muted.with-alpha(0.5) : Theme.accent;
+        }
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+    if root.current: FocusRing { border-radius: 9px; }
+}
+
+/// The days of a month, and beside them its targets.
+export component MonthView inherits Rectangle {
+    callback open(id: string, by-keyboard: bool);
+    /// The details lie where the targets are.
+    in property <length> covered;
+    out property <bool> has-focus: keys.has-focus || days.has-focus;
+
+    property <length> gap: 5px;
+    property <length> side-width: root.covered > 0px ? root.covered : min(240px * Theme.scale, root.width * 0.34);
+    property <int> weeks: max(1, App.month.length / 7);
+    property <length> cell-width: (grid.width - 6 * root.gap) / 7;
+    property <length> cell-height: (grid.height - (root.weeks - 1) * root.gap) / root.weeks;
+    property <string> shown: App.title;
+    changed shown => { days.cursor = -1; }
+
+    pure function day-at() -> int {
+        for-place(floor((Drag.x - grid.absolute-position.x) / (root.cell-width + root.gap)),
+            floor((Drag.y - grid.absolute-position.y) / (root.cell-height + root.gap)))
+    }
+    pure function for-place(column: int, line: int) -> int {
+        column < 0 || line < 0 || column > 6 || line >= root.weeks ? -1 : line * 7 + column
+    }
+    public function take-focus(with-ring: bool) { keys.take-focus(with-ring); }
+
+    names := Rectangle {
+        x: 20px;
+        y: 0;
+        width: root.width - root.side-width - 20px - 14px;
+        height: 24px * Theme.scale;
+        for name[i] in App.weekdays: Text {
+            x: i * (root.cell-width + root.gap) + 8px;
+            width: root.cell-width - 8px;
+            height: 100%;
+            text: name;
+            color: Theme.muted;
+            font-size: Theme.small-size;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+    days := FocusScope {
+        in-out property <int> cursor: -1;
+        property <bool> ring;
+        focus-on-click: false;
+        accessible-role: AccessibleRole.groupbox;
+        accessible-label: App.title;
+        accessible-value: self.cursor >= 0 ? App.month[self.cursor].label : "";
+        focus-gained(reason) => { if (self.cursor < 0) { self.go(7); } }
+        function go(to: int) {
+            if (to >= 0 && to < App.month.length) { self.cursor = to; }
+        }
+        x: names.x;
+        y: names.height;
+        width: names.width;
+        height: root.height - self.y - 18px;
+        key-pressed(event) => {
+            if (event.modifiers.control || event.modifiers.alt || event.modifiers.meta) { return reject; }
+            if (event.text == Key.LeftArrow) { self.go(self.cursor - 1); return accept; }
+            if (event.text == Key.RightArrow) { self.go(self.cursor + 1); return accept; }
+            if (event.text == Key.UpArrow) { self.go(self.cursor - 7); return accept; }
+            if (event.text == Key.DownArrow) { self.go(self.cursor + 7); return accept; }
+            if (event.text == Key.PageUp) { App.step(-1); return accept; }
+            if (event.text == Key.PageDown) { App.step(1); return accept; }
+            if ((event.text == Key.Return || event.text == Key.Space) && self.cursor >= 0) {
+                App.open-day(App.month[self.cursor].key);
+                return accept;
+            }
+            reject
+        }
+        grid := Rectangle {
+            for day[i] in App.month: MonthDay {
+                x: mod(i, 7) * (root.cell-width + root.gap);
+                y: floor(i / 7) * (root.cell-height + root.gap);
+                width: root.cell-width;
+                height: root.cell-height;
+                day: day;
+                current: days.has-focus && days.cursor == i;
+                clicked => { App.open-day(day.key); }
+            }
+        }
+    }
+    if root.covered == 0px: Rectangle {
+        x: side.x;
+        y: side.y;
+        width: side.width;
+        height: side.height;
+        border-radius: Theme.card-radius;
+        background: Theme.card;
+        border-width: 1px;
+        border-color: Theme.card-line;
+        TouchArea { clicked => { keys.take-focus(false); } }
+    }
+    side := Rectangle {
+        x: root.width - root.side-width;
+        y: 4px;
+        width: root.side-width - 20px;
+        height: root.height - 22px;
+        visible: root.covered == 0px;
+        keys := TaskKeys {
+            enabled: root.covered == 0px;
+            accessible-label: @tr("This month");
+            tasks: App.tasks;
+            row-place: { x: 6px, y: list.y + max(0, App.current) * Theme.slim-height };
+            open(id) => { root.open(id, true); }
+        }
+        HorizontalLayout {
+            x: 14px;
+            y: 6px;
+            width: parent.width - 28px;
+            height: 28px * Theme.scale;
+            spacing: 6px;
+            Text {
+                horizontal-stretch: 1;
+                text: App.is-current ? @tr("This month") : @tr("Any day");
+                color: Theme.text;
+                font-size: 13px * Theme.scale;
+                font-weight: 600;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+            if App.total-count > 0: Text {
+                text: App.done-count + "/" + App.total-count;
+                color: Theme.muted;
+                font-size: Theme.small-size;
+                vertical-alignment: center;
+            }
+        }
+        list := SlimList {
+            x: 6px;
+            y: 8px + 28px * Theme.scale;
+            width: parent.width - 12px;
+            height: max(0px, parent.height - self.y - 6px);
+            tasks: App.tasks;
+            current: keys.has-focus || App.detail-open ? App.current : -1;
+            focused: keys.shows-focus;
+            open(id) => { root.open(id, false); }
+            menu(row, place) => {
+                App.current = row;
+                keys.show-menu(row, place);
+            }
+            pressed => { keys.take-focus(false); }
+            dropped(id) => {
+                if (root.day-at() >= 0) { App.move-to(id, App.month[root.day-at()].key); }
+            }
+        }
+        if App.tasks.length == 0: Text {
+            x: 16px;
+            y: list.y + 6px;
+            width: parent.width - 32px;
+            text: App.unreadable ? @tr("The tasks could not be read")
+                : App.total-count > 0 ? @tr("Everything is done")
+                : @tr("Targets for the month go here. Drag one onto a day when you take it up.");
+            color: App.unreadable ? Theme.warning : Theme.muted;
+            font-size: 13px * Theme.scale;
+            wrap: word-wrap;
+        }
+        if keys.shows-focus && App.tasks.length == 0: FocusRing { border-radius: Theme.card-radius; }
+    }
+}

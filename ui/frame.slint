@@ -1,0 +1,361 @@
+import { App, Cell, Figure, TitleIssue, View } from "app.slint";
+import { FocusRing, Icon, IconButton, Icons, LineField, Pressable, Tip } from "components.slint";
+import { Prefs, Setting } from "prefs.slint";
+import { Theme } from "theme.slint";
+
+/// A round button on glass, sky or paper.
+export component Disc inherits Pressable {
+    in property <string> icon;
+    in property <color> ink: Theme.text;
+    width: 30px;
+    height: self.width;
+    border-radius: self.width / 2;
+    background: root.ink.with-alpha(self.has-hover ? 0.22 : 0.1);
+    Icon {
+        width: 16px;
+        height: 16px;
+        commands: root.icon;
+        tint: root.ink;
+    }
+    Tooltip { Tip { text: root.label; } }
+}
+
+/// The window has no frame of its own, so these are drawn.
+export component WindowButtons inherits HorizontalLayout {
+    in property <color> ink;
+    in property <bool> maximized;
+    callback minimize();
+    callback maximize();
+    callback close();
+    spacing: 6px;
+    Disc {
+        label: @tr("Minimize");
+        icon: Icons.minimize;
+        ink: root.ink;
+        tab-stop: false;
+        clicked => { root.minimize(); }
+    }
+    Disc {
+        label: root.maximized ? @tr("Restore size") : @tr("Maximize");
+        icon: root.maximized ? Icons.restore : Icons.maximize;
+        ink: root.ink;
+        tab-stop: false;
+        clicked => { root.maximize(); }
+    }
+    Disc {
+        label: @tr("Close YuList");
+        icon: Icons.close;
+        ink: root.ink;
+        tab-stop: false;
+        clicked => { root.close(); }
+    }
+}
+
+/// Where tasks are typed in: a notch that the glass of the window cuts into the page.
+export component Notch inherits Rectangle {
+    /// What a new task goes to, unless that is obvious.
+    in property <string> target;
+    out property <bool> has-focus: field.has-focus;
+    callback added(row: int);
+    forward-focus: field;
+
+    property <length> body: 42px * Theme.scale;
+    /// The rounding of the lower corners, and of the upper ones, which are turned outwards.
+    property <length> round: 16px;
+    property <length> flare: 12px;
+    height: root.body;
+
+    Path {
+        viewbox-width: self.width / 1px;
+        viewbox-height: self.height / 1px;
+        fill: Theme.glass-top;
+        MoveTo { x: 0; y: 0; }
+        ArcTo { x: root.flare / 1px; y: root.flare / 1px; radius-x: root.flare / 1px; radius-y: root.flare / 1px; sweep: true; }
+        LineTo { x: root.flare / 1px; y: (root.body - root.round) / 1px; }
+        ArcTo { x: (root.flare + root.round) / 1px; y: root.body / 1px; radius-x: root.round / 1px; radius-y: root.round / 1px; }
+        LineTo { x: (root.width - root.flare - root.round) / 1px; y: root.body / 1px; }
+        ArcTo { x: (root.width - root.flare) / 1px; y: (root.body - root.round) / 1px; radius-x: root.round / 1px; radius-y: root.round / 1px; }
+        LineTo { x: (root.width - root.flare) / 1px; y: root.flare / 1px; }
+        ArcTo { x: root.width / 1px; y: 0; radius-x: root.flare / 1px; radius-y: root.flare / 1px; sweep: true; }
+        Close { }
+    }
+    // Anywhere in the notch starts typing.
+    TouchArea {
+        x: root.flare;
+        width: parent.width - 2 * root.flare;
+        mouse-cursor: text;
+        clicked => { field.focus(); }
+    }
+    pill := Rectangle {
+        x: root.flare + 5px;
+        y: 0;
+        width: root.width - 2 * self.x;
+        height: root.body - 5px;
+        border-radius: 12px;
+        background: field.has-focus ? Theme.card-over : Theme.card;
+        animate background { duration: Theme.motion; }
+        HorizontalLayout {
+            padding-left: 12px;
+            padding-right: 12px;
+            spacing: 10px;
+            VerticalLayout {
+                alignment: center;
+                Icon {
+                    commands: Icons.plus;
+                    tint: field.has-focus ? Theme.accent : Theme.muted;
+                }
+            }
+            field := LineField {
+                property <int> new-row;
+                horizontal-stretch: 1;
+                label: @tr("Add task");
+                accessible-description: root.target;
+                font-family: App.font-for(self.text);
+                edited => { App.add-issue = TitleIssue.none; }
+                accepted => {
+                    self.new-row = App.add(self.text);
+                    if (self.new-row >= 0) {
+                        self.text = "";
+                        root.added(self.new-row);
+                    }
+                }
+            }
+            if root.target != "": Text {
+                text: root.target;
+                color: Theme.muted;
+                font-size: Theme.small-size;
+                vertical-alignment: center;
+                accessible-role: none;
+            }
+        }
+        if field.has-focus: FocusRing { border-radius: 12px; }
+    }
+    if App.add-issue == TitleIssue.too-long: Rectangle {
+        y: root.body + 6px;
+        width: min(words.preferred-width, root.width);
+        height: words.preferred-height;
+        border-radius: Theme.radius;
+        background: Theme.bg;
+        words := HorizontalLayout {
+            padding: 8px;
+            padding-left: 12px;
+            padding-right: 12px;
+            Text {
+                text: @tr("Titles can have at most {} characters", 200);
+                color: Theme.warning;
+                font-size: Theme.small-size;
+                wrap: word-wrap;
+                accessible-live-region: polite;
+            }
+        }
+    }
+}
+
+/// How much is done, as a bar.
+export component Meter inherits Rectangle {
+    in property <Figure> figure;
+    width: 28px;
+    height: 3px;
+    border-radius: 1.5px;
+    background: Theme.fill-over;
+    Rectangle {
+        x: 0;
+        width: root.figure.total == 0 ? 0px : root.width * root.figure.done / root.figure.total;
+        border-radius: 1.5px;
+        background: Theme.accent;
+        animate width { duration: Theme.motion; easing: ease-out; }
+    }
+}
+
+component PageTab inherits Pressable {
+    in property <View> view;
+    property <bool> active: App.view == root.view;
+    horizontal-stretch: 1;
+    preferred-width: 40px;
+    border-radius: 9px;
+    background: root.active ? Theme.card-over : self.has-hover ? Theme.hover : transparent;
+    accessible-role: tab;
+    accessible-item-selected: root.active;
+    clicked => { App.show(root.view); }
+    Text {
+        width: parent.width - 6px;
+        height: 100%;
+        text: root.label;
+        color: Theme.text;
+        font-size: Theme.small-size;
+        font-weight: root.active ? 600 : 400;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        overflow: elide;
+        accessible-role: none;
+    }
+}
+
+component DayItem inherits Pressable {
+    in property <Cell> day;
+    property <bool> active: root.day.selected && App.view == View.day;
+    property <int> open: root.day.total - root.day.done;
+    label: root.day.label;
+    height: 32px * Theme.scale;
+    border-radius: 10px;
+    background: root.active ? Theme.card : self.has-hover ? Theme.hover : transparent;
+    accessible-item-selected: root.active;
+    accessible-description: root.open == 0 ? "" : @tr("{n} open task" | "{n} open tasks" % root.open);
+    clicked => { App.open-day(root.day.key); }
+    HorizontalLayout {
+        padding-left: 6px;
+        padding-right: 12px;
+        spacing: 10px;
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 26px * Theme.scale;
+                height: 22px * Theme.scale;
+                border-radius: self.height / 2;
+                background: root.day.today ? Theme.accent : transparent;
+                Text {
+                    text: root.day.number;
+                    color: root.day.today ? Theme.on-accent : Theme.text;
+                    font-size: Theme.small-size;
+                    font-weight: 600;
+                    accessible-role: none;
+                }
+            }
+        }
+        Text {
+            horizontal-stretch: 1;
+            text: root.day.weekday;
+            color: Theme.text;
+            font-weight: root.active ? 600 : 400;
+            vertical-alignment: center;
+            overflow: elide;
+            accessible-role: none;
+        }
+        if root.open > 0: Text {
+            text: root.open;
+            color: Theme.muted;
+            font-size: Theme.small-size;
+            vertical-alignment: center;
+            accessible-role: none;
+        }
+    }
+}
+
+/// The glass at the left: the pages, and the days of the week.
+export component Sidebar inherits Rectangle {
+    callback title-double-clicked();
+    WindowMoveArea {
+        height: 48px;
+        y: 0;
+        TouchArea { double-clicked => { root.title-double-clicked(); } }
+    }
+    VerticalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        padding-top: 9px;
+        padding-bottom: 10px;
+        HorizontalLayout {
+            height: 30px;
+            padding-left: 6px;
+            spacing: 2px;
+            Text {
+                horizontal-stretch: 1;
+                text: "YuList";
+                color: Theme.text;
+                font-weight: 600;
+                vertical-alignment: center;
+                accessible-role: none;
+            }
+            IconButton {
+                width: 30px;
+                height: 30px;
+                label: App.view == View.week ? @tr("Previous week")
+                    : App.view == View.month ? @tr("Previous month") : @tr("Previous day");
+                icon: Icons.left;
+                tint: Theme.text;
+                clicked => { App.step(-1); }
+            }
+            IconButton {
+                width: 30px;
+                height: 30px;
+                label: App.view == View.week ? @tr("Next week")
+                    : App.view == View.month ? @tr("Next month") : @tr("Next day");
+                icon: Icons.right;
+                tint: Theme.text;
+                clicked => { App.step(1); }
+            }
+        }
+        Rectangle { height: 10px; }
+        Rectangle {
+            height: 34px * Theme.scale;
+            border-radius: 12px;
+            background: Theme.fill;
+            accessible-role: tab-list;
+            HorizontalLayout {
+                padding: 3px;
+                spacing: 2px;
+                PageTab { label: @tr("Day"); view: View.day; }
+                PageTab { label: @tr("Week"); view: View.week; }
+                PageTab { label: @tr("Month"); view: View.month; }
+            }
+        }
+        Rectangle { height: 8px; }
+        home := Pressable {
+            property <bool> active: App.view == View.home;
+            label: @tr("Home");
+            height: 34px * Theme.scale;
+            border-radius: 12px;
+            background: self.active || self.has-hover ? Theme.card-over : Theme.card;
+            accessible-role: tab;
+            accessible-item-selected: self.active;
+            clicked => { App.show(View.home); }
+            HorizontalLayout {
+                alignment: center;
+                spacing: 8px;
+                VerticalLayout {
+                    alignment: center;
+                    Icon { commands: Icons.home; tint: Theme.text; }
+                }
+                Text {
+                    text: home.label;
+                    color: Theme.text;
+                    font-weight: home.active ? 600 : 400;
+                    vertical-alignment: center;
+                    accessible-role: none;
+                }
+            }
+        }
+        Rectangle { height: 14px; }
+        HorizontalLayout {
+            height: 24px * Theme.scale;
+            padding-left: 6px;
+            Text {
+                text: App.days-current ? @tr("This week") : App.days-title;
+                color: Theme.muted;
+                font-size: Theme.small-size;
+                font-weight: 600;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+        }
+        VerticalLayout {
+            spacing: 2px;
+            for day in App.days: DayItem { day: day; }
+        }
+        Rectangle { vertical-stretch: 1; }
+        HorizontalLayout {
+            alignment: start;
+            spacing: 8px;
+            Disc {
+                label: @tr("Settings");
+                icon: Icons.sliders;
+                clicked => { App.show(View.settings); }
+            }
+            Disc {
+                label: Theme.dark ? @tr("Light theme") : @tr("Dark theme");
+                icon: Theme.dark ? Icons.sun : Icons.moon;
+                clicked => { Prefs.choose(Setting.theme, Theme.dark ? 1 : 2); }
+            }
+        }
+    }
+}

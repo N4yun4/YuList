@@ -1,10 +1,11 @@
-use jiff::civil::{Date, DateTime};
-use jiff::{Span, Timestamp};
+use jiff::civil::{Date, DateTime, Weekday};
+use jiff::{Span, Timestamp, ToSpan};
 
 use crate::domain::{
     ORDER_STEP, Period, Task, TitleError, clean_title, logical_today, order_between,
 };
-use crate::store::{Change, NewTaskPosition, Settings, Store, StoreError};
+use crate::platform::system;
+use crate::store::{Change, FirstDay, NewTaskPosition, Page, Settings, Store, StoreError};
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum ActionError {
@@ -26,16 +27,27 @@ impl From<StoreError> for ActionError {
     }
 }
 
+/// The tasks of a period as the settings want them shown, and how many there are and are done
+/// with the hidden ones.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Group {
+    pub tasks: Vec<Task>,
+    pub done: usize,
+    pub total: usize,
+}
+
 struct Undo {
     changes: Vec<Change>,
-    /// The day to show once the changes are applied.
-    day: Date,
+    /// What to show once the changes are applied.
+    place: (Page, Date),
 }
 
 pub struct AppState {
     store: Store,
     settings: Settings,
     today: Date,
+    page: Page,
+    /// The day that is shown, or one within the week or month that is.
     selected: Date,
     undo: Option<Undo>,
 }
@@ -46,6 +58,7 @@ impl AppState {
         let today = logical_today(now, settings.day_start_hour);
         Ok(AppState {
             store,
+            page: settings.first_page,
             settings,
             today,
             selected: today,
@@ -54,13 +67,14 @@ impl AppState {
     }
 
     /// Closes the store and goes on with the one from `open`, which has to hold the same data:
-    /// the selected day and the undo stay.
+    /// what is shown and the undo stay.
     pub fn reopen(
         self,
         open: impl FnOnce() -> Result<AppState, StoreError>,
     ) -> Result<AppState, StoreError> {
         let AppState {
             store,
+            page,
             selected,
             undo,
             ..
@@ -69,6 +83,7 @@ impl AppState {
         drop(store);
         let state = open()?;
         Ok(AppState {
+            page,
             selected,
             undo,
             ..state
@@ -98,92 +113,211 @@ impl AppState {
         self.today
     }
 
-    /// The selected day as the settings want it shown; the stored order is not touched.
+    pub fn page(&self) -> Page {
+        self.page
+    }
+
+    /// The home page is always about today; the others keep the day that was selected.
+    pub fn show(&mut self, page: Page) {
+        self.page = page;
+        if page == Page::Home {
+            self.selected = self.today;
+        }
+    }
+
+    /// The period the page is about.
+    pub fn period(&self) -> Period {
+        self.period_at(self.selected)
+    }
+
+    /// Whether the page shows the current day, week or month.
+    pub fn is_current(&self) -> bool {
+        self.period() == self.period_at(self.today)
+    }
+
+    fn period_at(&self, date: Date) -> Period {
+        match self.page {
+            Page::Home | Page::Day => Period::Day(date),
+            Page::Week => Period::week_containing(date, self.first_day()),
+            Page::Month => Period::month_containing(date),
+        }
+    }
+
+    /// The day a week starts on.
+    pub fn first_day(&self) -> Weekday {
+        match self.settings.first_day {
+            FirstDay::System => system::first_day_of_week(),
+            FirstDay::Monday => Weekday::Monday,
+            FirstDay::Sunday => Weekday::Sunday,
+            FirstDay::Saturday => Weekday::Saturday,
+        }
+    }
+
+    /// The tasks of the shown period. See `tasks_in`.
     pub fn tasks(&self) -> Result<Vec<Task>, StoreError> {
-        let mut tasks = self.day_tasks(self.selected)?;
+        self.tasks_in(self.period())
+    }
+
+    /// The tasks as the settings want them shown; the stored order is not touched.
+    pub fn tasks_in(&self, period: Period) -> Result<Vec<Task>, StoreError> {
+        Ok(self.group(period)?.tasks)
+    }
+
+    pub fn group(&self, period: Period) -> Result<Group, StoreError> {
+        Ok(self.arrange(self.store.in_period(period)?))
+    }
+
+    /// The tasks of days that follow each other.
+    pub fn days(&self, days: &[Date]) -> Result<Vec<(Date, Group)>, StoreError> {
+        let (Some(&first), Some(&last)) = (days.first(), days.last()) else {
+            return Ok(Vec::new());
+        };
+        let mut stored = self.store.in_days(first, last)?.into_iter().peekable();
+        let groups = days.iter().map(|&day| {
+            let mut tasks = Vec::new();
+            while let Some(task) = stored.next_if(|task| task.period == Period::Day(day)) {
+                tasks.push(task);
+            }
+            (day, self.arrange(tasks))
+        });
+        Ok(groups.collect())
+    }
+
+    fn arrange(&self, mut tasks: Vec<Task>) -> Group {
+        let total = tasks.len();
+        let done = tasks.iter().filter(|task| task.done_at.is_some()).count();
         if self.settings.hide_done {
             tasks.retain(|task| task.done_at.is_none());
         } else if self.settings.done_to_bottom {
             tasks.sort_by_key(|task| task.done_at.is_some());
         }
-        Ok(tasks)
+        Group { tasks, done, total }
     }
 
-    /// `(done, total)` of the selected day, hidden tasks included.
+    /// The days of the week around the selected one.
+    pub fn week_days(&self) -> [Date; 7] {
+        Period::days_of_week(self.selected, self.first_day())
+    }
+
+    /// The days of the whole weeks that hold the selected month.
+    pub fn month_days(&self) -> Vec<Date> {
+        let first = self.selected.first_of_month();
+        let mut days = Vec::new();
+        for week in 0..6 {
+            let week =
+                Period::days_of_week(first.saturating_add((7 * week).days()), self.first_day());
+            if week.iter().any(|day| day.month() == first.month()) {
+                days.extend(week);
+            }
+        }
+        days.dedup();
+        days
+    }
+
+    /// `(done, total)` of the shown period, hidden tasks included.
     pub fn progress(&self) -> Result<(usize, usize), StoreError> {
-        let tasks = self.day_tasks(self.selected)?;
-        let done = tasks.iter().filter(|task| task.done_at.is_some()).count();
-        Ok((done, tasks.len()))
+        self.progress_in(self.period())
+    }
+
+    pub fn progress_in(&self, period: Period) -> Result<(usize, usize), StoreError> {
+        let group = self.group(period)?;
+        Ok((group.done, group.total))
     }
 
     pub fn select(&mut self, date: Date) {
         self.selected = date;
     }
 
-    pub fn step(&mut self, days: i64) {
-        let limit = if days < 0 { Date::MIN } else { Date::MAX };
-        self.selected = Span::new()
-            .try_days(days)
-            .map_or(limit, |span| self.selected.saturating_add(span));
+    /// Goes on by days, weeks or months, whichever the page shows.
+    pub fn step(&mut self, by: i64) {
+        let limit = if by < 0 { Date::MIN } else { Date::MAX };
+        let span = match self.page {
+            Page::Home | Page::Day => Span::new().try_days(by),
+            Page::Week => Span::new().try_weeks(by),
+            Page::Month => Span::new().try_months(by),
+        };
+        self.selected = span.map_or(limit, |span| self.selected.saturating_add(span));
+        if self.page == Page::Home {
+            self.page = Page::Day;
+        }
     }
 
-    /// Returns whether today changed. A view of today moves along with it.
+    /// Returns whether today changed. A view of the current period moves along with it.
     pub fn clock(&mut self, now: DateTime) -> bool {
         let today = logical_today(now, self.settings.day_start_hour);
         if today == self.today {
             return false;
         }
-        if self.selected == self.today {
+        if self.is_current() {
             self.selected = today;
         }
         self.today = today;
         true
     }
 
+    /// Adds a task to the shown period.
     pub fn add(&mut self, title: &str, now: Timestamp) -> Result<u64, ActionError> {
+        self.add_to(title, self.period(), now)
+    }
+
+    pub fn add_to(
+        &mut self,
+        title: &str,
+        period: Period,
+        now: Timestamp,
+    ) -> Result<u64, ActionError> {
         let task = Task {
             id: self.store.next_id()?,
             title: clean_title(title)?,
             note: String::new(),
             important: false,
             done_at: None,
-            period: Period::Day(self.selected),
+            period,
             origin: None,
             order: 0,
             created_at: now,
         };
         let id = task.id;
-        let changes = self.place_in_day(task, self.selected)?;
-        self.commit(changes, self.selected)?;
+        let changes = self.place_in(task)?;
+        self.commit(changes, period)?;
         Ok(id)
     }
 
+    /// Changes what a task says, not where it is.
     pub fn edit(
         &mut self,
         id: u64,
         title: &str,
         note: &str,
         important: bool,
-        date: Date,
     ) -> Result<(), ActionError> {
         let old = self.task(id)?;
         let new = Task {
             title: clean_title(title)?,
             note: note.to_owned(),
             important,
-            period: Period::Day(date),
             ..old.clone()
         };
         if new == old {
             return Ok(());
         }
-        let day = self.day_of(&old);
-        let changes = if new.period == old.period {
-            vec![Change::Put(new)]
-        } else {
-            self.place_in_day(new, date)?
-        };
-        self.commit(changes, day)
+        let period = old.period;
+        self.commit(vec![Change::Put(new)], period)
+    }
+
+    /// Moves a task to another day, week or month, where it goes in like a new one. A target that
+    /// is taken up on a day or in a week remembers where it comes from.
+    pub fn move_to(&mut self, id: u64, period: Period) -> Result<(), ActionError> {
+        let mut task = self.task(id)?;
+        let from = task.period;
+        if from == period {
+            return Ok(());
+        }
+        let coarser = |origin: &Period| origin.key().0 > period.key().0;
+        task.origin = task.origin.or(Some(from)).filter(coarser);
+        task.period = period;
+        let changes = self.place_in(task)?;
+        self.commit(changes, from)
     }
 
     pub fn toggle(&mut self, id: u64, now: Timestamp) -> Result<(), ActionError> {
@@ -192,18 +326,27 @@ impl AppState {
             Some(_) => None,
             None => Some(now),
         };
-        let day = self.day_of(&task);
-        self.commit(vec![Change::Put(task)], day)
+        let period = task.period;
+        self.commit(vec![Change::Put(task)], period)
     }
 
     pub fn delete(&mut self, id: u64) -> Result<(), ActionError> {
-        let day = self.day_of(&self.task(id)?);
-        self.commit(vec![Change::Delete(id)], day)
+        let period = self.task(id)?.period;
+        self.commit(vec![Change::Delete(id)], period)
     }
 
-    /// `to_index` counts within `tasks()`; a task the view does not show is `Missing`.
+    /// Moves a task up or down among the shown tasks of its period.
+    pub fn shift(&mut self, id: u64, rows: i64) -> Result<(), ActionError> {
+        let shown = self.tasks_in(self.task(id)?.period)?;
+        let index = shown.iter().position(|task| task.id == id);
+        let index = index.ok_or(ActionError::Missing)? as i64;
+        let to = usize::try_from(index.saturating_add(rows)).unwrap_or(0);
+        self.reorder(id, to)
+    }
+
+    /// `to_index` counts within `tasks_in` the task's period; a hidden task is `Missing`.
     pub fn reorder(&mut self, id: u64, to_index: usize) -> Result<(), ActionError> {
-        let mut shown = self.tasks()?;
+        let mut shown = self.tasks_in(self.task(id)?.period)?;
         let from = shown
             .iter()
             .position(|task| task.id == id)
@@ -229,7 +372,7 @@ impl AppState {
             return Ok(false);
         };
         self.store.apply(&undo.changes)?;
-        self.selected = undo.day;
+        (self.page, self.selected) = undo.place;
         self.undo = None;
         Ok(true)
     }
@@ -256,48 +399,53 @@ impl AppState {
             .map(|task| task.id)
             .filter(|&id| id != moved.id)
             .collect();
-        let mut day = self.day_tasks(self.selected)?;
-        day.retain(|task| task.id != moved.id);
+        let period = moved.period;
+        let mut all = self.store.in_period(period)?;
+        all.retain(|task| task.id != moved.id);
         // Anchor on a shown neighbour, as hidden and other-group tasks may sit between.
-        let position = |id: u64| day.iter().position(|task| task.id == id);
+        let position = |id: u64| all.iter().position(|task| task.id == id);
         let index = match others.get(to) {
             Some(&next) => position(next),
             None => position(others[to - 1]).map(|previous| previous + 1),
         }
         .ok_or(ActionError::Missing)?;
-        let changes = place(day, index, moved);
-        self.commit(changes, self.selected)
-    }
-
-    fn day_tasks(&self, date: Date) -> Result<Vec<Task>, StoreError> {
-        self.store.in_period(Period::Day(date))
+        let changes = place(all, index, moved);
+        self.commit(changes, period)
     }
 
     fn task(&self, id: u64) -> Result<Task, ActionError> {
         self.store.get(id)?.ok_or(ActionError::Missing)
     }
 
-    fn day_of(&self, task: &Task) -> Date {
-        match task.period {
-            Period::Day(day) => day,
-            Period::Week(_) | Period::Month { .. } => self.selected,
+    /// The changes that put a task, new to its period, where new tasks go.
+    fn place_in(&self, task: Task) -> Result<Vec<Change>, StoreError> {
+        let others = self.store.in_period(task.period)?;
+        let index = match self.settings.new_task_position {
+            NewTaskPosition::Top => 0,
+            NewTaskPosition::Bottom => others.len(),
+        };
+        Ok(place(others, index, task))
+    }
+
+    /// Stays with the page that is shown if that has the period on it.
+    fn place_of(&self, period: Period) -> (Page, Date) {
+        let here = (self.page, self.selected);
+        match (self.page, period) {
+            (Page::Home, Period::Day(day)) if day == self.selected => here,
+            (Page::Week, Period::Day(day)) if self.period_at(day) == self.period() => here,
+            _ if period == self.period() => here,
+            (_, Period::Day(day)) => (Page::Day, day),
+            (_, Period::Week(monday)) => (Page::Week, monday),
+            (_, Period::Month { year, month }) => (Page::Month, Date::constant(year, month, 1)),
         }
     }
 
-    /// The changes that put a task, new to `date`, where new tasks go.
-    fn place_in_day(&self, task: Task, date: Date) -> Result<Vec<Change>, StoreError> {
-        let day = self.day_tasks(date)?;
-        let index = match self.settings.new_task_position {
-            NewTaskPosition::Top => 0,
-            NewTaskPosition::Bottom => day.len(),
-        };
-        Ok(place(day, index, task))
-    }
-
-    /// The undo is replaced only once the store has taken the changes.
-    fn commit(&mut self, changes: Vec<Change>, day: Date) -> Result<(), ActionError> {
+    /// `period` is where the change can be seen. The undo is replaced only once the store has
+    /// taken the changes.
+    fn commit(&mut self, changes: Vec<Change>, period: Period) -> Result<(), ActionError> {
         let changes = self.store.apply(&changes)?;
-        self.undo = Some(Undo { changes, day });
+        let place = self.place_of(period);
+        self.undo = Some(Undo { changes, place });
         Ok(())
     }
 }
@@ -310,7 +458,7 @@ fn place(mut others: Vec<Task>, index: usize, mut task: Task) -> Vec<Change> {
         task.order = order;
         return vec![Change::Put(task)];
     }
-    // No room between the neighbours: space the whole day out again.
+    // No room between the neighbours: space the whole period out again.
     let id = task.id;
     others.insert(index, task);
     others

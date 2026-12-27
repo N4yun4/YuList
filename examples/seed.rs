@@ -6,6 +6,7 @@ use std::path::Path;
 use jiff::{SignedDuration, Timestamp, ToSpan, ZonedDateTime};
 use serde::Deserialize;
 use yulist::app::AppState;
+use yulist::domain::Period;
 use yulist::store::{self, Settings, Store};
 
 #[derive(Default, Deserialize)]
@@ -15,6 +16,8 @@ struct Seed {
     tasks: Vec<SeedTask>,
     /// That many more tasks with made-up titles.
     more: usize,
+    /// They go to that many days around today, one after the other.
+    spread: usize,
     /// Leaves a backup and a damaged task file.
     damaged: bool,
     /// Leaves a backup and no task file.
@@ -30,6 +33,19 @@ struct SeedTask {
     note: String,
     important: bool,
     done: bool,
+    /// Counted from today; for a week or month, any day in it.
+    day: i64,
+    period: Kind,
+    /// It was a target of the month first.
+    from_month: bool,
+}
+
+#[derive(Default, Deserialize)]
+enum Kind {
+    #[default]
+    Day,
+    Week,
+    Month,
 }
 
 fn main() {
@@ -41,9 +57,11 @@ fn main() {
     assert!(!folder.exists(), "the folder must be new");
     std::fs::create_dir_all(folder).unwrap();
     let mut seed: Seed = serde_json::from_slice(&std::fs::read(file).unwrap()).unwrap();
+    let spread = seed.spread.max(1);
     seed.tasks.extend((1..=seed.more).map(|number| SeedTask {
         title: format!("Task number {number}"),
         done: number % 3 == 0,
+        day: (number % spread) as i64 - (spread / 2) as i64,
         ..SeedTask::default()
     }));
 
@@ -52,9 +70,19 @@ fn main() {
     let mut app = AppState::open(store, ZonedDateTime::now().datetime()).unwrap();
     let today = app.today();
     for task in seed.tasks {
-        let id = app.add(&task.title, Timestamp::now()).unwrap();
-        app.edit(id, &task.title, &task.note, task.important, today)
+        let date = today.checked_add(task.day.days()).unwrap();
+        let period = match task.period {
+            Kind::Day => Period::Day(date),
+            Kind::Week => Period::week_containing(date, app.first_day()),
+            Kind::Month => Period::month_containing(date),
+        };
+        let id = app.add_to(&task.title, period, Timestamp::now()).unwrap();
+        app.edit(id, &task.title, &task.note, task.important)
             .unwrap();
+        if task.from_month {
+            app.move_to(id, Period::month_containing(date)).unwrap();
+            app.move_to(id, period).unwrap();
+        }
         if task.done {
             app.toggle(id, Timestamp::now()).unwrap();
         }

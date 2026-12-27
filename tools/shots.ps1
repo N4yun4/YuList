@@ -8,7 +8,9 @@
 param(
     [string]$List = (Join-Path $PSScriptRoot 'shots.json'),
     [string]$Only = '*',
-    [int]$Settle = 500
+    [int]$Settle = 500,
+    # 'debug' for a first look without the long release build.
+    [string]$Build = 'release'
 )
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing, System.Windows.Forms
@@ -29,9 +31,9 @@ public static class Win {
 [void][Win]::SetProcessDpiAwarenessContext([IntPtr](-4))
 
 $root = Split-Path $PSScriptRoot
-$app = Join-Path $root 'target\release\yulist.exe'
-$themed = Join-Path $root 'target\release\examples\themed.exe'
-$seeder = Join-Path $root 'target\release\examples\seed.exe'
+$app = Join-Path $root "target\$Build\yulist.exe"
+$themed = Join-Path $root "target\$Build\examples\themed.exe"
+$seeder = Join-Path $root "target\$Build\examples\seed.exe"
 $out = Join-Path $root 'target\shots'
 New-Item -ItemType Directory -Force $out | Out-Null
 

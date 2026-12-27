@@ -1,4 +1,4 @@
-export enum View { day, settings }
+export enum View { home, day, week, month, settings }
 export enum Notice {
     none,
     task-deleted, tasks-exported, tasks-imported, tasks-restored, all-deleted,
@@ -10,7 +10,33 @@ export enum TitleIssue { none, empty, too-long }
 export enum StartProblem { none, damaged, missing, too-new, in-use, unreadable }
 
 /// Task ids do not fit in an int, so they travel as text.
-export struct TaskRow { id: string, title: string, done: bool, important: bool }
+export struct TaskRow {
+    id: string,
+    title: string,
+    done: bool,
+    important: bool,
+    /// The week or month whose target this was, if it was one.
+    origin: string,
+}
+
+/// A day, or the week or month as a whole, with its tasks.
+export struct Cell {
+    /// Names the period when a task is moved to it or it is opened.
+    key: string,
+    number: int,
+    weekday: string,
+    /// The whole date.
+    label: string,
+    today: bool,
+    in-month: bool,
+    /// The day view shows it.
+    selected: bool,
+    tasks: [TaskRow],
+    done: int,
+    total: int,
+}
+
+export struct Figure { done: int, total: int }
 
 export struct CalendarDay {
     number: int,
@@ -22,38 +48,67 @@ export struct CalendarDay {
 
 /// What Rust shows and what the user asks for.
 export global App {
-    in-out property <View> view;
-    /// Saves what is typed first, like every way to another view.
-    callback open-day();
-    /// Stays in the day view if the open task holds text that cannot be saved.
-    callback open-settings();
+    in property <View> view;
+    /// Saves what is typed first. Stays if the open task holds text that cannot be saved.
+    callback show(view: View);
+    callback close-settings();
+    callback minimize();
+    /// A menu, calendar or list to choose from is open and has the keyboard.
+    in-out property <bool> popup-open;
     in property <StartProblem> problem;
     in property <bool> always-on-top;
     in property <string> ui-font: "Segoe UI";
     /// The font that has the characters of a text the user wrote.
     pure callback font-for(text: string) -> string;
 
-    // The day
-    in property <string> day-title;
-    /// The tasks of the day exist but cannot be read.
-    in property <bool> day-unreadable;
-    in property <bool> is-today: true;
+    // The day, week or month that is shown
+    in property <string> title;
+    /// The tasks exist but cannot be read.
+    in property <bool> unreadable;
+    /// It has today in it.
+    in property <bool> is-current: true;
     in property <int> done-count;
     in property <int> total-count;
+    /// The tasks of the day, or the targets of the week or month.
     in property <[TaskRow]> tasks;
-    /// Index of the chosen task, or -1.
+    /// The days of the week, in the order they are shown, and then the week as a whole.
+    in property <[Cell]> week;
+    /// The days of whole weeks around the month.
+    in property <[Cell]> month;
+    in property <[string]> weekdays;
+    /// The cell of the week that the keyboard is on and new tasks go to.
+    in-out property <int> cell: 7;
+    /// Index of the chosen task in its list, or -1.
     in-out property <int> current: -1;
     in-out property <TitleIssue> add-issue;
-    callback step-day(days: int);
+    /// By days, weeks or months.
+    callback step(by: int);
     callback go-today();
+    /// Shows the day with this key.
+    callback open-day(key: string);
     /// Returns the row of the new task, or -1 if it was not added.
     callback add(title: string) -> int;
     callback toggle(id: string);
     callback toggle-important(id: string);
     callback move(id: string, to-index: int);
     callback move-by(id: string, rows: int);
+    /// To another day, week or month.
+    callback move-to(id: string, key: string);
     callback delete(id: string);
     callback undo();
+
+    // The home page and the sidebar
+    in property <string> clock;
+    in property <string> date;
+    /// The next open tasks of today.
+    in property <[TaskRow]> next;
+    in property <Figure> day-figure;
+    in property <Figure> week-figure;
+    in property <Figure> month-figure;
+    /// The week around the shown day.
+    in property <[Cell]> days;
+    in property <string> days-title;
+    in property <bool> days-current;
 
     // The message at the bottom
     in property <Notice> notice;
@@ -70,6 +125,7 @@ export global App {
     in-out property <string> detail-note;
     in property <bool> detail-important;
     in property <string> detail-date;
+    in property <string> detail-origin;
     in property <TitleIssue> detail-issue;
     /// Returns whether the task is open now. Text that cannot be saved keeps the one before.
     callback open-detail(id: string) -> bool;
@@ -80,16 +136,19 @@ export global App {
     /// A field was left: store what it holds.
     callback leave-field();
 
-    // The calendar of the open task
+    // The calendar that a task is moved with
     in property <string> calendar-title;
     in property <[string]> calendar-weekdays;
     in property <[CalendarDay]> calendar-days;
     /// Index of the day the keyboard is on.
     in property <int> calendar-current;
-    callback show-calendar();
+    callback show-calendar(id: string);
     callback calendar-step-days(days: int);
     callback calendar-step-months(months: int);
     callback pick-day(index: int);
+    /// The whole week or month of the day the keyboard is on.
+    callback pick-week();
+    callback pick-month();
 
     // Start problems
     in property <string> data-folder;

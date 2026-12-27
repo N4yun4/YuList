@@ -1,15 +1,14 @@
 //! The task that is open in the panel, and the calendar its date is chosen from.
 
 use jiff::ToSpan;
-use jiff::civil::Weekday;
+use jiff::civil::Date;
 use slint::{ModelRc, SharedString};
 
-use super::{Bridge, Notice, TitleIssue, date_of, issue};
+use super::{Bridge, Notice, TitleIssue, issue};
 use crate::app::calendar::Calendar;
-use crate::app::{ActionError, AppState, locale};
+use crate::app::{AppState, locale};
 use crate::domain::{Period, Task, TitleError, clean_title};
-use crate::platform::system;
-use crate::store::{FirstDay, StoreError};
+use crate::store::StoreError;
 
 impl Bridge {
     /// Returns whether the task is open now.
@@ -27,7 +26,8 @@ impl Bridge {
             app.set_detail_issue(TitleIssue::None);
             app.set_detail_id(id.clone());
             app.set_detail_open(true);
-            if let Some(index) = self.index_of(&id) {
+            if let Some((cell, index)) = self.locate(&id) {
+                app.set_cell(cell);
                 app.set_current(index);
             }
         });
@@ -96,8 +96,10 @@ impl Bridge {
                 app.set_detail_note(note);
             }
             app.set_detail_important(task.important);
-            if let Period::Day(date) = task.period {
-                app.set_detail_date(locale::day_title(self.lang.get(), date).into());
+            if let Some(state) = self.state.borrow().as_ref() {
+                let origin = task.origin.map(|origin| self.name_of(state, origin));
+                app.set_detail_date(self.name_of(state, task.period));
+                app.set_detail_origin(origin.unwrap_or_default());
             }
         });
     }
@@ -137,10 +139,11 @@ impl Bridge {
         if new_title == task.title && note == task.note.as_str() {
             return true;
         }
-        let result = self.state.borrow_mut().as_mut().map(|state| {
-            let date = date_of(&task, state);
-            state.edit(task.id, &new_title, &note, task.important, date)
-        });
+        let result = self
+            .state
+            .borrow_mut()
+            .as_mut()
+            .map(|state| state.edit(task.id, &new_title, &note, task.important));
         let error = result.and_then(Result::err);
         if error.is_none() {
             // Saved, so the panel may show how it was stored. A bad title is still unsaved.
@@ -168,10 +171,11 @@ impl Bridge {
             return;
         };
         let result = match self.detail_task() {
-            Ok(Some(task)) => self.state.borrow_mut().as_mut().map(|state| {
-                let date = date_of(&task, state);
-                state.edit(task.id, &task.title, &note, task.important, date)
-            }),
+            Ok(Some(task)) => self
+                .state
+                .borrow_mut()
+                .as_mut()
+                .map(|state| state.edit(task.id, &task.title, &note, task.important)),
             Ok(None) => None,
             Err(error) => Some(Err(error.into())),
         };
@@ -189,20 +193,35 @@ impl Bridge {
 
     // The calendar
 
-    pub(super) fn show_calendar(&self) {
-        let Some(Period::Day(date)) = self.detail_task().ok().flatten().map(|task| task.period)
+    pub(super) fn show_calendar(&self, id: SharedString) {
+        let Ok(Some(task)) = self.stored_task(&id) else {
+            return;
+        };
+        let Some((today, first_day)) = self
+            .state
+            .borrow()
+            .as_ref()
+            .map(|state| (state.today(), state.first_day()))
         else {
             return;
         };
-        let first_day = match self.state.borrow().as_ref().map(|s| s.settings().first_day) {
-            Some(FirstDay::Monday) => Weekday::Monday,
-            Some(FirstDay::Sunday) => Weekday::Sunday,
-            Some(FirstDay::Saturday) => Weekday::Saturday,
-            Some(FirstDay::System) | None => system::first_day_of_week(),
+        // A target starts at today if that is in its week or month.
+        let (chosen, focused) = match task.period {
+            Period::Day(date) => (Some(date), date),
+            week @ Period::Week(monday) => {
+                let current = Period::week_containing(today, first_day) == week;
+                (None, if current { today } else { monday })
+            }
+            month @ Period::Month { year, month: m } => {
+                let current = Period::month_containing(today) == month;
+                let first = Date::new(year, m, 1).unwrap_or(today);
+                (None, if current { today } else { first })
+            }
         };
+        self.calendar_task.replace(id);
         self.draw_calendar(Calendar {
-            chosen: date,
-            focused: date,
+            chosen,
+            focused,
             first_day,
         });
     }
@@ -238,13 +257,23 @@ impl Bridge {
     }
 
     pub(super) fn pick_day(&self, index: i32) {
-        let Some(date) = self.calendar.borrow().as_ref().map(|c| c.date(index)) else {
-            return;
-        };
-        let id = self.ui(|_, app| app.get_detail_id());
-        self.act_on(&id, |state, id| {
-            let task = state.store().get(id)?.ok_or(ActionError::Missing)?;
-            state.edit(id, &task.title, &task.note, task.important, date)
-        });
+        self.pick(|calendar| Period::Day(calendar.date(index)));
+    }
+
+    pub(super) fn pick_week(&self) {
+        self.pick(|calendar| Period::week_containing(calendar.focused, calendar.first_day));
+    }
+
+    pub(super) fn pick_month(&self) {
+        self.pick(|calendar| Period::month_containing(calendar.focused));
+    }
+
+    /// Moves the task that the calendar was opened for.
+    fn pick(&self, period: impl FnOnce(&Calendar) -> Period) {
+        let period = self.calendar.borrow().as_ref().map(period);
+        let id = self.calendar_task.borrow().clone();
+        if let Some(period) = period {
+            self.act_on(&id, |state, id| state.move_to(id, period));
+        }
     }
 }

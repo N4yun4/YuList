@@ -19,7 +19,7 @@ use yulist::app::{AppState, locale};
 use yulist::domain::Task;
 use yulist::platform::autostart;
 use yulist::store::{
-    self, Accent, Density, FirstDay, Motion, NewTaskPosition, Settings, Store, TextSize,
+    self, Accent, Density, FirstDay, Motion, NewTaskPosition, Page, Settings, Store, TextSize,
     ThemeChoice,
 };
 
@@ -127,6 +127,7 @@ fn every_setting_is_saved_and_restored() {
     let english = locale::pick(Some("en"), &[]);
     let four = locale::hour_of_day(english, 4);
     select(&ui, "A new day starts at", &four);
+    select(&ui, "YuList opens with", "Week");
     click(&one(&ui, "Open when Windows starts"));
     click(&one(&ui, "Keep on top of other windows"));
     show_section(&ui, "Appearance");
@@ -142,6 +143,7 @@ fn every_setting_is_saved_and_restored() {
     let expected = Settings {
         language: Some("en".into()),
         first_day: FirstDay::Saturday,
+        first_page: Page::Week,
         day_start_hour: 4,
         autostart: true,
         always_on_top: true,
@@ -161,6 +163,7 @@ fn every_setting_is_saved_and_restored() {
     assert_eq!(value(&ui, "Language"), "English");
     assert_eq!(value(&ui, "First day of the week"), "Saturday");
     assert_eq!(value(&ui, "A new day starts at"), four);
+    assert_eq!(value(&ui, "YuList opens with"), "Week");
     assert!(is_on(&ui, "Open when Windows starts"));
     assert!(is_on(&ui, "Keep on top of other windows"));
     show_section(&ui, "Appearance");
@@ -185,7 +188,10 @@ fn language_switch_changes_labels_live() {
     assert_eq!(labels(&ui, AccessibleRole::Tab), sections);
     assert_eq!(value(&ui, "Hari baru dimulai pukul"), "00.00");
     press(&ui, Key::Escape);
-    assert_eq!(labels(&ui, AccessibleRole::Tab), ["Hari", "Setelan"]);
+    assert_eq!(
+        labels(&ui, AccessibleRole::Tab),
+        ["Hari", "Minggu", "Bulan", "Beranda"]
+    );
     let indonesian = locale::pick(Some("id"), &[]);
     assert!(shown(&ui, &locale::day_title(indonesian, today())));
     assert!(shown(&ui, "0 dari 1 selesai"));
@@ -202,7 +208,7 @@ fn theme_accent_and_size_apply_live() {
     click(&one(&ui, "Blue"));
     assert_eq!(
         theme.get_accent(),
-        slint::Color::from_rgb_u8(0x84, 0xB3, 0xEE)
+        slint::Color::from_rgb_u8(0x8D, 0xBB, 0xF5)
     );
     click(&one(&ui, "Large"));
     assert_eq!(theme.get_scale(), 1.15);
@@ -603,6 +609,11 @@ fn settings_reachable_by_keyboard() {
     assert_ne!(value(&ui, "A new day starts at"), midnight);
     press(&ui, Key::Tab);
     press(&ui, Key::Space);
+    press(&ui, Key::End);
+    press(&ui, Key::Space);
+    assert_eq!(value(&ui, "YuList opens with"), "Month");
+    press(&ui, Key::Tab);
+    press(&ui, Key::Space);
     assert!(shown(&ui, REFUSED), "the switch was not reached");
     press(&ui, Key::Tab);
     press(&ui, Key::Return);
@@ -611,7 +622,7 @@ fn settings_reachable_by_keyboard() {
     walk(&ui, 1, 0);
     for (label, first, second) in [
         ("Theme", "Light", "Dark"),
-        ("Accent colour", "Green", "Blue"),
+        ("Accent colour", "Blue", "Green"),
         ("Text size", "Normal", "Large"),
         ("List density", "Comfortable", "Compact"),
         ("Animations", "Windows", "On"),
@@ -883,13 +894,13 @@ fn a_new_start_of_the_day_keeps_the_chosen_day_and_the_open_task() {
     press(&ui, Key::Return);
     one(&ui, "Note").set_accessible_value("typed text");
     let app = ui.window().global::<App>();
-    let day = app.get_day_title();
+    let day = app.get_title();
 
     open_settings(&ui, "General");
     let english = locale::pick(Some("en"), &[]);
     select(&ui, "A new day starts at", &locale::hour_of_day(english, 6));
     press(&ui, Key::Escape);
-    assert_eq!(app.get_day_title(), day);
+    assert_eq!(app.get_title(), day);
     assert_eq!(rows(&ui), ["later"]);
     assert_eq!(field(&ui, "Title"), "later");
     assert_eq!(field(&ui, "Note"), "typed text");
@@ -957,7 +968,7 @@ fn a_new_file_knows_that_the_app_starts_with_windows() {
     let ui = build_with(dir.path(), Some(&run.0)).unwrap();
     ui.window().show().unwrap();
     // The only button is "Start empty", in the language of Windows.
-    click(&by_role(&ui, AccessibleRole::Button)[0]);
+    click(&choices(&ui)[0]);
     let prefs = ui.window().global::<Prefs>();
     assert!(prefs.get_now().autostart);
     let this = format!("\"{}\"", std::env::current_exe().unwrap().display());

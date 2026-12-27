@@ -1,4 +1,4 @@
-export enum AccentColor { green, blue, purple, orange, pink, gray }
+export enum AccentColor { blue, green, purple, orange, pink, gray }
 
 /// Every colour and size of the app. Values come from docs/02-PRD.md, section 5.
 export global Theme {
@@ -8,37 +8,66 @@ export global Theme {
     in property <bool> compact;
     in property <bool> animated: true;
 
-    out property <color> bg: dark ? #15171A : #FFFFFF;
-    out property <color> surface: dark ? #1D2024 : #F5F6F7;
-    out property <color> line: dark ? #2C3036 : #E4E6E9;
-    out property <color> text: dark ? #E8EAED : #1A1D21;
-    out property <color> muted: dark ? #9AA1AB : #5F6670;
+    // The window is one sheet of tinted glass; the page is let into it.
+    out property <color> glass-top: dark ? #1C3663 : #A9CFFB;
+    out property <brush> glass: dark
+        ? @linear-gradient(180deg, #1C3663 0%, #1A2745 45%, #191F2C 100%)
+        : @linear-gradient(180deg, #A9CFFB 0%, #CBE1FC 45%, #EDF4FD 100%);
+    out property <brush> page: dark
+        ? @linear-gradient(180deg, #12203F 0%, #141B2C 55%, #14171E 100%)
+        : @linear-gradient(180deg, #DCEBFE 0%, #EDF4FE 45%, #F8FAFD 100%);
+    /// The home page: a clear sky that ends in paper.
+    out property <brush> sky: dark
+        ? @linear-gradient(180deg, #050B1F 0%, #0C1C45 38%, #1B3565 60%, #1A2438 78%, #14171E 92%)
+        : @linear-gradient(180deg, #0F4BC4 0%, #2468D8 36%, #3F7FE0 50%, #8FBDF5 66%, #DCEAFC 80%, #F8FAFD 92%);
+    /// On the sky, in both themes.
+    out property <color> on-sky: #FFFFFF;
+
+    /// Lies on the page, and lets some of it through.
+    out property <color> card: dark ? #FFFFFF.with-alpha(0.055) : #FFFFFF.with-alpha(0.66);
+    out property <color> card-line: dark ? #FFFFFF.with-alpha(0.07) : #FFFFFF.with-alpha(0.9);
+    /// The card the pointer or a dragged task is over.
+    out property <color> card-over: dark ? #FFFFFF.with-alpha(0.12) : #FFFFFF;
+    /// A filled shape on glass or on the page, without a colour of its own.
+    out property <color> fill: text.with-alpha(dark ? 0.08 : 0.06);
+    out property <color> fill-over: text.with-alpha(dark ? 0.16 : 0.12);
+
+    /// Opaque, for what floats above everything.
+    out property <color> bg: dark ? #1A2233 : #FFFFFF;
+    out property <color> surface: dark ? #232D42 : #EEF4FC;
+    out property <color> line: dark ? #33405A : #D2DEEC;
+    out property <color> text: dark ? #E9EEF7 : #15202E;
+    out property <color> muted: dark ? #A3B0C4 : #46556A;
     /// For what needs attention. There is no red in this app.
-    out property <color> warning: dark ? #D9A441 : #8A5A00;
+    out property <color> warning: dark ? #E0B05A : #7F5200;
     out property <color> accent: accent-of(accent-color);
-    out property <color> on-accent: bg;
-    /// Behind something the pointer is on, over `bg` and over `surface`.
-    out property <color> hover: line.with-alpha(0.5);
+    out property <color> on-accent: dark ? #101725 : #FFFFFF;
+    /// Behind something the pointer is on.
+    out property <color> hover: fill;
 
     /// Over the app while it waits for an answer.
-    out property <color> scrim: dark ? bg.with-alpha(0.7) : text.with-alpha(0.35);
+    out property <color> scrim: dark ? #0B101C.with-alpha(0.7) : #15202E.with-alpha(0.35);
+    out property <color> shadow: dark ? #000000.with-alpha(0.45) : #1B3A66.with-alpha(0.22);
 
     out property <length> title-size: 22px * scale;
     out property <length> heading-size: 16px * scale;
     out property <length> body-size: 14px * scale;
     out property <length> small-size: 12px * scale;
     out property <length> row-height: (compact ? 32px : 40px) * scale;
+    /// Rows of the narrow lists.
+    out property <length> slim-height: (compact ? 26px : 30px) * scale;
     out property <length> control-height: 32px * scale;
     out property <length> icon-size: 16px * scale;
-    out property <length> radius: 6px;
+    out property <length> radius: 8px;
+    out property <length> card-radius: 12px;
     out property <duration> motion: animated ? 140ms : 0ms;
 
     pure public function accent-of(which: AccentColor) -> color {
-        if (which == AccentColor.blue) { return dark ? #84B3EE : #2B5FA8; }
-        if (which == AccentColor.purple) { return dark ? #B7A0E8 : #6A4BA3; }
-        if (which == AccentColor.orange) { return dark ? #E8A06B : #9A4A12; }
-        if (which == AccentColor.pink) { return dark ? #EC97B4 : #A33A63; }
-        if (which == AccentColor.gray) { return dark ? #C3C9D1 : #3F4650; }
-        return dark ? #6FBFA8 : #2F6F5E;
+        if (which == AccentColor.green) { return dark ? #74C6AE : #25614F; }
+        if (which == AccentColor.purple) { return dark ? #BBA5EC : #62439C; }
+        if (which == AccentColor.orange) { return dark ? #EBA673 : #8C4310; }
+        if (which == AccentColor.pink) { return dark ? #EF9CB8 : #98325A; }
+        if (which == AccentColor.gray) { return dark ? #C8CED7 : #3F4650; }
+        return dark ? #8DBBF5 : #1B57B8;
     }
 }

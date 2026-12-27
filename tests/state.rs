@@ -3,7 +3,7 @@ use jiff::civil::{Date, DateTime, date};
 use tempfile::TempDir;
 use yulist::app::{ActionError, AppState};
 use yulist::domain::{Period, TitleError};
-use yulist::store::{NewTaskPosition, Settings, Store};
+use yulist::store::{FirstDay, NewTaskPosition, Page, Settings, Store};
 
 const TODAY: Date = Date::constant(2027, 1, 10);
 
@@ -89,7 +89,7 @@ fn add_cleans_the_title_and_edit_does_too() {
     let (_dir, mut app) = open();
     let id = add(&mut app, "  beli \n galon ");
     assert_eq!(titles(&app), ["beli galon"]);
-    app.edit(id, " cuci\tbaju ", "note", true, TODAY).unwrap();
+    app.edit(id, " cuci\tbaju ", "note", true).unwrap();
     let task = app.store().get(id).unwrap().unwrap();
     assert_eq!(task.title, "cuci baju");
     assert_eq!(task.note, "note");
@@ -108,13 +108,10 @@ fn bad_input_is_reported() {
         Err(ActionError::Title(TitleError::TooLong))
     );
     assert_eq!(
-        app.edit(id, " ", "", false, TODAY),
+        app.edit(id, " ", "", false),
         Err(ActionError::Title(TitleError::Empty))
     );
-    assert_eq!(
-        app.edit(99, "b", "", false, TODAY),
-        Err(ActionError::Missing)
-    );
+    assert_eq!(app.edit(99, "b", "", false), Err(ActionError::Missing));
     assert_eq!(app.toggle(99, stamp()), Err(ActionError::Missing));
     assert_eq!(app.delete(99), Err(ActionError::Missing));
     assert_eq!(app.reorder(99, 0), Err(ActionError::Missing));
@@ -162,10 +159,10 @@ fn undo_covers_add_toggle_and_edit() {
     assert_eq!((app.selected(), app.progress()), (TODAY, Ok((0, 1))));
 
     let moved = date(2027, 1, 20);
-    app.edit(id2, "c", "n", true, moved).unwrap();
+    app.move_to(id2, Period::Day(moved)).unwrap();
     assert!(titles(&app).is_empty());
     app.select(moved);
-    assert_eq!(titles(&app), ["c"]);
+    assert_eq!(titles(&app), ["b"]);
     assert_eq!(app.undo(), Ok(true));
     assert_eq!(app.selected(), TODAY);
     assert_eq!(titles(&app), ["b"]);
@@ -217,7 +214,8 @@ fn actions_without_effect_keep_undo() {
     let a = add(&mut app, "a");
     let b = add(&mut app, "b");
     app.delete(b).unwrap();
-    app.edit(a, " a ", "", false, TODAY).unwrap();
+    app.edit(a, " a ", "", false).unwrap();
+    app.move_to(a, Period::Day(TODAY)).unwrap();
     app.reorder(a, 0).unwrap();
     app.reorder(a, 50).unwrap();
     assert_eq!(app.undo(), Ok(true));
@@ -334,13 +332,13 @@ fn new_task_position_top_and_bottom() {
     let d = add(&mut app, "d");
     app.select(TODAY);
 
-    app.edit(c, "c", "", false, TODAY).unwrap();
+    app.move_to(c, Period::Day(TODAY)).unwrap();
     assert_eq!(titles(&app), ["a", "b", "c"]);
 
     set(&mut app, |s| s.new_task_position = NewTaskPosition::Top);
     add(&mut app, "top");
     assert_eq!(titles(&app), ["top", "a", "b", "c"]);
-    app.edit(d, "d", "", false, TODAY).unwrap();
+    app.move_to(d, Period::Day(TODAY)).unwrap();
     assert_eq!(titles(&app), ["d", "top", "a", "b", "c"]);
 }
 
@@ -392,4 +390,163 @@ fn reopening_keeps_the_day_and_the_undo() {
     assert_eq!(app.selected(), day);
     assert_eq!(app.undo(), Ok(true));
     assert_eq!(titles(&app), ["kept"]);
+}
+
+const JANUARY: Period = Period::Month {
+    year: 2027,
+    month: 1,
+};
+
+/// A Sunday inside the week that starts on Monday the 4th.
+const WEEK: Period = Period::Week(Date::constant(2027, 1, 4));
+
+fn open_on(page: Page) -> (TempDir, AppState) {
+    let (dir, mut app) = open();
+    set(&mut app, |s| s.first_day = FirstDay::Monday);
+    app.show(page);
+    (dir, app)
+}
+
+fn stored(app: &AppState, id: u64) -> yulist::domain::Task {
+    app.store().get(id).unwrap().unwrap()
+}
+
+#[test]
+fn every_page_adds_to_the_period_it_shows() {
+    for (page, period) in [
+        (Page::Home, Period::Day(TODAY)),
+        (Page::Day, Period::Day(TODAY)),
+        (Page::Week, WEEK),
+        (Page::Month, JANUARY),
+    ] {
+        let (_dir, mut app) = open_on(page);
+        let id = add(&mut app, "a");
+        assert_eq!(stored(&app, id).period, period);
+        assert_eq!(titles(&app), ["a"]);
+        assert_eq!(app.progress(), Ok((0, 1)));
+        // What is written on it does not change where it is.
+        app.edit(id, "b", "note", true).unwrap();
+        assert_eq!(stored(&app, id).period, period);
+    }
+}
+
+#[test]
+fn a_page_steps_by_what_it_shows() {
+    for (page, next) in [
+        (Page::Day, date(2027, 1, 11)),
+        (Page::Week, date(2027, 1, 17)),
+        (Page::Month, date(2027, 2, 10)),
+    ] {
+        let (_dir, mut app) = open_on(page);
+        assert!(app.is_current());
+        app.step(1);
+        assert_eq!((app.page(), app.selected()), (page, next));
+        assert!(!app.is_current());
+        app.step(-1);
+        assert!(app.is_current());
+    }
+    // From the home page the arrows lead to the days beside today, and home is today again.
+    let (_dir, mut app) = open_on(Page::Home);
+    app.step(-1);
+    assert_eq!((app.page(), app.selected()), (Page::Day, date(2027, 1, 9)));
+    app.show(Page::Home);
+    assert_eq!(app.selected(), TODAY);
+}
+
+#[test]
+fn a_short_month_between_is_no_reason_to_leave_the_current_one() {
+    let (_dir, mut app) = open_on(Page::Month);
+    app.clock(noon(date(2027, 1, 31)));
+    app.step(1);
+    app.step(-1);
+    assert_eq!(app.selected(), date(2027, 1, 28));
+    assert!(app.is_current());
+    assert!(app.clock(noon(date(2027, 2, 1))));
+    assert!(app.is_current());
+    assert_eq!(app.selected(), date(2027, 2, 1));
+}
+
+#[test]
+fn a_target_taken_up_on_a_day_remembers_where_it_comes_from() {
+    let (_dir, mut app) = open_on(Page::Month);
+    let id = add(&mut app, "write chapter 3");
+    let day = Period::Day(date(2027, 1, 12));
+    let origin = |app: &AppState| stored(app, id).origin;
+
+    app.move_to(id, WEEK).unwrap();
+    assert_eq!(origin(&app), Some(JANUARY));
+    app.move_to(id, day).unwrap();
+    assert_eq!(origin(&app), Some(JANUARY));
+    app.move_to(id, Period::Day(TODAY)).unwrap();
+    assert_eq!(origin(&app), Some(JANUARY));
+    // Moved, not copied.
+    assert!(app.tasks_in(JANUARY).unwrap().is_empty());
+    assert_eq!(app.store().all().unwrap().len(), 1);
+
+    // As a target of a month it comes from nowhere.
+    app.move_to(id, JANUARY).unwrap();
+    assert_eq!(origin(&app), None);
+    app.move_to(id, day).unwrap();
+    let other = Period::Day(TODAY);
+    app.move_to(id, WEEK).unwrap();
+    app.move_to(id, other).unwrap();
+    assert_eq!(origin(&app), Some(JANUARY));
+
+    // A task of a day never was a target.
+    let plain = app.add_to("plain", day, stamp()).unwrap();
+    app.move_to(plain, other).unwrap();
+    assert_eq!(stored(&app, plain).origin, None);
+}
+
+#[test]
+fn undo_goes_back_to_where_the_change_can_be_seen() {
+    let (_dir, mut app) = open_on(Page::Week);
+    let id = app
+        .add_to("a", Period::Day(date(2027, 1, 5)), stamp())
+        .unwrap();
+    // The week has that day on it, so there is no need to leave it.
+    app.delete(id).unwrap();
+    app.show(Page::Month);
+    app.undo().unwrap();
+    assert_eq!((app.page(), app.selected()), (Page::Week, TODAY));
+
+    // The month does not have the tasks of a week on it.
+    app.show(Page::Month);
+    let id = app.add_to("b", WEEK, stamp()).unwrap();
+    app.toggle(id, stamp()).unwrap();
+    app.undo().unwrap();
+    assert_eq!((app.page(), app.period()), (Page::Week, WEEK));
+
+    let id = app.add_to("c", JANUARY, stamp()).unwrap();
+    app.delete(id).unwrap();
+    app.undo().unwrap();
+    assert_eq!((app.page(), app.period()), (Page::Month, JANUARY));
+}
+
+#[test]
+fn tasks_are_ordered_within_their_own_period() {
+    let (_dir, mut app) = open_on(Page::Week);
+    let day = Period::Day(date(2027, 1, 5));
+    let [_, _, c] = ["a", "b", "c"].map(|title| app.add_to(title, day, stamp()).unwrap());
+    let shown = |app: &AppState| -> Vec<String> {
+        let tasks = app.tasks_in(day).unwrap();
+        tasks.into_iter().map(|task| task.title).collect()
+    };
+    app.shift(c, -1).unwrap();
+    assert_eq!(shown(&app), ["a", "c", "b"]);
+    app.shift(c, -5).unwrap();
+    assert_eq!(shown(&app), ["c", "a", "b"]);
+    app.reorder(c, 2).unwrap();
+    assert_eq!(shown(&app), ["a", "b", "c"]);
+    assert!(app.tasks().unwrap().is_empty());
+}
+
+#[test]
+fn the_app_opens_with_the_chosen_page() {
+    let (dir, mut app) = open();
+    assert_eq!(app.page(), Page::Home);
+    set(&mut app, |s| s.first_page = Page::Month);
+    drop(app);
+    let app = AppState::open(Store::open(dir.path()).unwrap(), noon(TODAY)).unwrap();
+    assert_eq!((app.page(), app.period()), (Page::Month, JANUARY));
 }

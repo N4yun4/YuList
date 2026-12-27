@@ -1,0 +1,392 @@
+//! The home page, the week and the month, used the way a person does.
+
+#[allow(dead_code)]
+mod drive;
+
+use drive::*;
+use i_slint_backend_testing::{self as testing, AccessibleRole, ElementHandle};
+use jiff::civil::{Date, Weekday};
+use jiff::{Timestamp, ToSpan, ZonedDateTime};
+use slint::platform::{Key, PointerEventButton, WindowEvent};
+use slint::{ComponentHandle, LogicalPosition};
+use tempfile::TempDir;
+use yulist::app::bridge::{App, Ui, View, build};
+use yulist::app::{AppState, locale};
+use yulist::domain::{Period, Task};
+use yulist::store::{FirstDay, Page, Settings, Store, ThemeChoice};
+
+fn day(offset: i64) -> Period {
+    Period::Day(today() + offset.days())
+}
+
+fn week() -> Period {
+    Period::week_containing(today(), Weekday::Monday)
+}
+
+fn month() -> Period {
+    Period::month_containing(today())
+}
+
+fn title_of(date: Date) -> String {
+    locale::day_title(locale::pick(Some("en"), &[]), date)
+}
+
+/// A day of this week other than today, and still in this month if that is possible.
+fn other_day() -> Date {
+    let Period::Week(monday) = week() else {
+        unreachable!()
+    };
+    let mut days: Vec<Date> = (0..7).map(|n| monday + n.days()).collect();
+    days.retain(|date| *date != today());
+    days.sort_by_key(|date| date.month() != today().month());
+    days[0]
+}
+
+fn start_on(page: Page, tasks: &[(&str, Period)]) -> (TempDir, Ui) {
+    testing::init_no_event_loop();
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::open(dir.path()).unwrap();
+    store
+        .save_settings(&Settings {
+            first_page: page,
+            ..english()
+        })
+        .unwrap();
+    let mut state = AppState::open(store, ZonedDateTime::now().datetime()).unwrap();
+    for (title, period) in tasks {
+        state.add_to(title, *period, Timestamp::now()).unwrap();
+    }
+    drop(state);
+    let ui = open(dir.path());
+    ui.window()
+        .window()
+        .set_size(slint::LogicalSize::new(1120., 720.));
+    (dir, ui)
+}
+
+/// Every stored task with its period.
+fn periods(dir: &TempDir, ui: Ui) -> Vec<(String, Period)> {
+    let mut tasks: Vec<_> = saved(dir.path(), ui)
+        .into_iter()
+        .map(|task| (task.title, task.period))
+        .collect();
+    tasks.sort_by(|a, b| a.0.cmp(&b.0));
+    tasks
+}
+
+fn row(ui: &Ui, title: &str) -> ElementHandle {
+    let mut rows = list_rows(ui);
+    rows.retain(|row| row.accessible_label().is_some_and(|label| label == title));
+    rows.remove(0)
+}
+
+fn middle(element: &ElementHandle) -> LogicalPosition {
+    let (place, size) = (element.absolute_position(), element.size());
+    LogicalPosition::new(place.x + size.width / 2., place.y + size.height / 2.)
+}
+
+fn drag(ui: &Ui, from: LogicalPosition, to: LogicalPosition) {
+    let button = PointerEventButton::Left;
+    send(ui, WindowEvent::PointerMoved { position: from });
+    send(
+        ui,
+        WindowEvent::PointerPressed {
+            position: from,
+            button,
+        },
+    );
+    for step in 1..=10 {
+        let part = step as f32 / 10.;
+        let position = LogicalPosition::new(
+            from.x + (to.x - from.x) * part,
+            from.y + (to.y - from.y) * part,
+        );
+        send(ui, WindowEvent::PointerMoved { position });
+    }
+    send(
+        ui,
+        WindowEvent::PointerReleased {
+            position: to,
+            button,
+        },
+    );
+}
+
+/// The card of a day in the week, or the cell of one in the month.
+fn place_of(ui: &Ui, role: AccessibleRole, date: Date) -> ElementHandle {
+    let label = title_of(date);
+    let mut found = by_role(ui, role);
+    found.retain(|element| {
+        element
+            .accessible_label()
+            .is_some_and(|known| known == label)
+    });
+    // The sidebar has the days as well, further to the left.
+    found.sort_by(|a, b| {
+        let x = |element: &ElementHandle| element.absolute_position().x;
+        x(a).total_cmp(&x(b))
+    });
+    found.pop().unwrap()
+}
+
+fn view(ui: &Ui) -> View {
+    ui.window().global::<App>().get_view()
+}
+
+#[test]
+fn home_shows_what_comes_next_and_how_far_everything_is() {
+    let (dir, ui) = start_on(
+        Page::Home,
+        &[
+            ("one", day(0)),
+            ("two", day(0)),
+            ("three", day(0)),
+            ("four", day(0)),
+            ("tomorrow", day(1)),
+            ("target", week()),
+        ],
+    );
+    assert!(shown(&ui, &title_of(today())));
+    assert!(shown(&ui, "one") && shown(&ui, "three"));
+    assert!(!shown(&ui, "four") && !shown(&ui, "tomorrow") && !shown(&ui, "target"));
+    let figure = |ui: &Ui, label| {
+        let mut found = all(ui, label);
+        found.retain(|element| element.accessible_role() == Some(AccessibleRole::Button));
+        String::from(found[0].accessible_description().unwrap())
+    };
+    assert_eq!(figure(&ui, "Today"), "0 of 4 done");
+    assert_eq!(figure(&ui, "Week targets"), "0 of 1 done");
+    assert_eq!(figure(&ui, "Month targets"), "No tasks");
+
+    click(&by_role(&ui, AccessibleRole::Checkbox)[0]);
+    assert_eq!(figure(&ui, "Today"), "1 of 4 done");
+    assert!(!shown(&ui, "one") && shown(&ui, "four"));
+
+    // A new task is for today.
+    press_with(&ui, Key::Control, 'n');
+    type_text(&ui, "five");
+    press(&ui, Key::Return);
+    assert_eq!(figure(&ui, "Today"), "1 of 5 done");
+
+    // A task opens where it is.
+    click(&one(&ui, "two"));
+    assert_eq!(view(&ui), View::Day);
+    assert_eq!(field(&ui, "Title"), "two");
+    assert!(periods(&dir, ui).contains(&("five".into(), day(0))));
+}
+
+#[test]
+fn the_pages_are_reached_by_keyboard_and_the_first_one_is_a_setting() {
+    let (_dir, ui) = start_on(Page::Month, &[]);
+    assert_eq!(view(&ui), View::Month);
+    for (key, page) in [
+        ('0', View::Home),
+        ('1', View::Day),
+        ('2', View::Week),
+        ('3', View::Month),
+    ] {
+        press_with(&ui, Key::Control, key);
+        assert_eq!(view(&ui), page);
+    }
+    // Back from the settings to the page they were opened from.
+    press_with(&ui, Key::Control, ',');
+    assert_eq!(view(&ui), View::Settings);
+    press(&ui, Key::Escape);
+    assert_eq!(view(&ui), View::Month);
+}
+
+#[test]
+fn the_week_shows_its_days_and_its_targets() {
+    let other = other_day();
+    let (dir, ui) = start_on(
+        Page::Week,
+        &[
+            ("now", day(0)),
+            ("other", Period::Day(other)),
+            ("target", week()),
+            ("month", month()),
+        ],
+    );
+    let mut shown_rows = rows(&ui);
+    shown_rows.sort();
+    assert_eq!(shown_rows, ["now", "other", "target"]);
+    assert_eq!(by_role(&ui, AccessibleRole::Groupbox).len(), 8);
+
+    // Without another choice, a task is for the week as a whole.
+    press_with(&ui, Key::Control, 'n');
+    type_text(&ui, "whole");
+    press(&ui, Key::Return);
+    // The button of a day aims the field at that day.
+    click(&one(&ui, &format!("Add task on {}", title_of(other))));
+    type_text(&ui, "aimed");
+    press(&ui, Key::Return);
+    let stored = periods(&dir, ui);
+    assert!(stored.contains(&("whole".into(), week())));
+    assert!(stored.contains(&("aimed".into(), Period::Day(other))));
+}
+
+#[test]
+fn a_target_is_dragged_onto_a_day_and_keeps_where_it_came_from() {
+    let other = other_day();
+    let (dir, ui) = start_on(Page::Week, &[("a", week()), ("b", week())]);
+    let card = place_of(&ui, AccessibleRole::Groupbox, other);
+    drag(&ui, middle(&row(&ui, "a")), middle(&card));
+    let place = middle(&row(&ui, "a"));
+    assert!(place.x > card.absolute_position().x);
+    assert!(place.x < card.absolute_position().x + card.size().width);
+
+    // Between the cards nothing happens.
+    let gap = LogicalPosition::new(card.absolute_position().x - 5., middle(&card).y);
+    drag(&ui, middle(&row(&ui, "b")), gap);
+
+    press_with(&ui, Key::Control, 'z');
+    drag(&ui, middle(&row(&ui, "a")), middle(&card));
+    let tasks = saved(dir.path(), ui);
+    let find = |title: &str| -> &Task { tasks.iter().find(|task| task.title == title).unwrap() };
+    assert_eq!(find("a").period, Period::Day(other));
+    assert_eq!(find("a").origin, Some(week()));
+    assert_eq!(find("b").period, week());
+    assert_eq!(find("b").origin, None);
+}
+
+#[test]
+fn rows_are_reordered_within_a_card() {
+    let (_dir, ui) = start_on(Page::Week, &[("a", week()), ("b", week()), ("c", week())]);
+    let (from, to) = (middle(&row(&ui, "a")), middle(&row(&ui, "c")));
+    drag(&ui, from, LogicalPosition::new(to.x, to.y + 8.));
+    assert_eq!(rows(&ui), ["b", "c", "a"]);
+}
+
+#[test]
+fn the_week_works_by_keyboard() {
+    let Period::Week(monday) = week() else {
+        unreachable!()
+    };
+    let sunday = Period::Day(monday + 6.days());
+    let (dir, ui) = start_on(Page::Week, &[("target", week()), ("last", sunday)]);
+    press(&ui, Key::DownArrow);
+    press(&ui, Key::Space);
+    assert!(checked(&ui, "target"));
+    // From the whole week to its last day, and no further than the first.
+    press(&ui, Key::LeftArrow);
+    press(&ui, Key::Space);
+    assert!(checked(&ui, "last"));
+    press(&ui, Key::Return);
+    assert_eq!(field(&ui, "Title"), "last");
+    press(&ui, Key::Escape);
+    for _ in 0..9 {
+        press(&ui, Key::LeftArrow);
+    }
+    press_with(&ui, Key::Control, 'n');
+    type_text(&ui, "first");
+    press(&ui, Key::Return);
+    let stored = periods(&dir, ui);
+    assert!(stored.contains(&("first".into(), Period::Day(monday))));
+}
+
+#[test]
+fn moving_a_task_follows_it_to_its_new_card() {
+    let (dir, ui) = start_on(Page::Week, &[("a", day(0)), ("b", week())]);
+    click(&row(&ui, "a"));
+    assert_eq!(field(&ui, "Title"), "a");
+    click(&calendar_button(&ui, &title_of(today())));
+    click(&one(&ui, "Whole week"));
+    // The panel still shows it, and now says what it belongs to.
+    assert_eq!(field(&ui, "Title"), "a");
+    let app = ui.window().global::<App>();
+    assert_eq!((app.get_cell(), app.get_current()), (7, 1));
+    assert_eq!(app.get_detail_date(), app.get_title());
+    assert_eq!(periods(&dir, ui)[0], ("a".into(), week()));
+}
+
+#[test]
+fn a_task_is_moved_from_the_menu() {
+    let (dir, ui) = start_on(Page::Day, &[("a", day(0)), ("b", day(0))]);
+    press(&ui, Key::DownArrow);
+    press(&ui, Key::Menu);
+    press(&ui, Key::DownArrow);
+    press(&ui, Key::DownArrow);
+    press(&ui, Key::Return);
+    assert!(shown(&ui, "Whole month"));
+    click(&one(&ui, "Whole month"));
+    assert_eq!(rows(&ui), ["b"]);
+    // A coarser period is not something the task was a target of.
+    let tasks = saved(dir.path(), ui);
+    let moved = tasks.iter().find(|task| task.title == "a").unwrap();
+    assert_eq!((moved.period, moved.origin), (month(), None));
+}
+
+#[test]
+fn the_month_shows_targets_and_opens_days() {
+    let (dir, ui) = start_on(Page::Month, &[("now", day(0)), ("target", month())]);
+    assert_eq!(rows(&ui), ["target"]);
+    let cell = place_of(&ui, AccessibleRole::Button, today());
+    assert_eq!(cell.accessible_description().unwrap(), "0 of 1 done");
+
+    press_with(&ui, Key::Control, 'n');
+    type_text(&ui, "added");
+    press(&ui, Key::Return);
+    assert_eq!(rows(&ui), ["target", "added"]);
+
+    drag(&ui, middle(&row(&ui, "target")), middle(&cell));
+    assert_eq!(rows(&ui), ["added"]);
+    let cell = place_of(&ui, AccessibleRole::Button, today());
+    assert_eq!(cell.accessible_description().unwrap(), "0 of 2 done");
+    click(&cell);
+    assert_eq!(view(&ui), View::Day);
+    assert_eq!(rows(&ui), ["now", "target"]);
+    let tasks = saved(dir.path(), ui);
+    let target = tasks.iter().find(|task| task.title == "target").unwrap();
+    assert_eq!((target.period, target.origin), (day(0), Some(month())));
+}
+
+#[test]
+fn weeks_and_months_are_leafed_through() {
+    let (_dir, ui) = start_on(Page::Week, &[("a", week()), ("b", month())]);
+    let title = |ui: &Ui| ui.window().global::<App>().get_title();
+    for (page, task, next) in [('2', "a", "Next week"), ('3', "b", "Next month")] {
+        press_with(&ui, Key::Control, page);
+        let now = title(&ui);
+        assert!(
+            !choices(&ui)
+                .iter()
+                .any(|b| b.accessible_label().unwrap() == "Today")
+        );
+        assert_eq!(rows(&ui), [task]);
+        press_with(&ui, Key::Alt, Key::LeftArrow);
+        assert_ne!(title(&ui), now);
+        assert!(rows(&ui).is_empty());
+        press_with(&ui, Key::Alt, Key::RightArrow);
+        assert_eq!(title(&ui), now);
+        click(&one(&ui, next));
+        assert_ne!(title(&ui), now);
+        click(&one(&ui, "Today"));
+        assert_eq!(title(&ui), now);
+        assert_eq!(rows(&ui), [task]);
+    }
+}
+
+#[test]
+fn a_new_day_moves_every_page_along() {
+    let (_dir, ui) = start_on(Page::Home, &[("yesterday's", day(0)), ("next", day(1))]);
+    assert!(shown(&ui, "yesterday's"));
+    ui.tick(today().tomorrow().unwrap().at(0, 1, 0, 0));
+    assert!(shown(&ui, &title_of(today() + 1.days())));
+    assert!(shown(&ui, "next") && !shown(&ui, "yesterday's"));
+    let english = locale::pick(Some("en"), &[]);
+    let clock = locale::time_of_day(english, jiff::civil::time(0, 1, 0, 0));
+    assert!(shown(&ui, &clock));
+}
+
+#[test]
+fn text_that_is_too_long_keeps_its_page() {
+    let (_dir, ui) = start_on(Page::Week, &[("a", week())]);
+    click(&row(&ui, "a"));
+    one(&ui, "Title").set_accessible_value("x".repeat(201));
+    press_with(&ui, Key::Control, '3');
+    assert_eq!(view(&ui), View::Week);
+    assert_eq!(field(&ui, "Title"), "x".repeat(201));
+    one(&ui, "Title").set_accessible_value("short");
+    press_with(&ui, Key::Control, '3');
+    assert_eq!(view(&ui), View::Month);
+}

@@ -11,8 +11,8 @@ const DAYS: i32 = 42;
 
 #[derive(Clone, Copy)]
 pub struct Calendar {
-    /// The date the task has now.
-    pub chosen: Date,
+    /// The date the task has now, if it is on a day.
+    pub chosen: Option<Date>,
     /// The day the keyboard is on; its month is the one shown.
     pub focused: Date,
     pub first_day: Weekday,
@@ -52,7 +52,7 @@ impl Calendar {
                     label: locale::day_title(lang, date).into(),
                     in_month: date.month() == self.focused.month(),
                     today: date == today,
-                    selected: date == self.chosen,
+                    selected: Some(date) == self.chosen,
                 }
             })
             .collect()
@@ -66,7 +66,7 @@ mod tests {
 
     fn calendar(focused: Date, first_day: Weekday) -> Calendar {
         Calendar {
-            chosen: focused,
+            chosen: Some(focused),
             focused,
             first_day,
         }

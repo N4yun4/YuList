@@ -2,7 +2,7 @@ export enum Section { general, appearance, tasks, data, shortcuts, about }
 
 /// The settings that can be chosen; `choose` says which one.
 export enum Setting {
-    language, first-day, day-start, autostart, always-on-top,
+    language, first-day, day-start, first-page, autostart, always-on-top,
     theme, accent, text-size, density, motion,
     new-task, done-to-bottom, hide-done,
 }
@@ -17,6 +17,7 @@ export struct Choices {
     language: int,
     first-day: int,
     day-start: int,
+    first-page: int,
     autostart: bool,
     always-on-top: bool,
     theme: int,

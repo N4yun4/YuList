@@ -1,5 +1,5 @@
 import { App, CalendarDay } from "app.slint";
-import { FocusRing, IconButton, Icons } from "components.slint";
+import { FocusRing, IconButton, Icons, Pressable } from "components.slint";
 import { Theme } from "theme.slint";
 
 component DayCell inherits Rectangle {
@@ -45,7 +45,25 @@ component DayCell inherits Rectangle {
     }
 }
 
-/// A month to pick a day from. Rust computes the days.
+component Whole inherits Pressable {
+    height: 28px * Theme.scale;
+    horizontal-stretch: 1;
+    preferred-width: 20px;
+    background: self.has-hover ? Theme.fill-over : Theme.fill;
+    Text {
+        width: parent.width - 8px;
+        height: 100%;
+        text: root.label;
+        color: Theme.text;
+        font-size: Theme.small-size;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        overflow: elide;
+        accessible-role: none;
+    }
+}
+
+/// A month to pick a day from, or the week or month as a whole. Rust computes the days.
 export component CalendarPopup inherits PopupWindow {
     property <length> cell: 32px * Theme.scale;
     width: 7 * cell + 24px;
@@ -121,6 +139,24 @@ export component CalendarPopup inherits PopupWindow {
                     day: day;
                     current: i == App.calendar-current;
                     clicked => { keys.pick(i); }
+                }
+            }
+            HorizontalLayout {
+                padding-top: 4px;
+                spacing: 6px;
+                Whole {
+                    label: @tr("Whole week");
+                    clicked => {
+                        App.pick-week();
+                        root.close();
+                    }
+                }
+                Whole {
+                    label: @tr("Whole month");
+                    clicked => {
+                        App.pick-month();
+                        root.close();
+                    }
                 }
             }
         }

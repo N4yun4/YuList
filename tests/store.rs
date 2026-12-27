@@ -4,8 +4,8 @@ use jiff::civil::date;
 use redb::{Database, ReadableDatabase, ReadableTable, TableDefinition};
 use yulist::domain::{Period, Task};
 use yulist::store::{
-    Accent, Change, Density, FirstDay, Motion, NewTaskPosition, Settings, Store, StoreError,
-    TextSize, ThemeChoice, WindowPlace,
+    Accent, Change, Density, FirstDay, Motion, NewTaskPosition, Page, Settings, Store, StoreError,
+    TextSize, ThemeChoice, WindowPlace, import,
 };
 
 const META: TableDefinition<&str, &[u8]> = TableDefinition::new("meta");
@@ -279,6 +279,7 @@ fn settings_round_trip() {
     let settings = Settings {
         language: Some("id".into()),
         first_day: FirstDay::Saturday,
+        first_page: Page::Week,
         day_start_hour: 4,
         autostart: true,
         always_on_top: true,
@@ -315,7 +316,7 @@ fn unknown_setting_falls_back_alone() {
     );
 
     let settings = Store::open(dir.path()).unwrap().settings().unwrap();
-    assert_eq!(settings.accent, Accent::Green);
+    assert_eq!(settings.accent, Accent::default());
     assert!(settings.hide_done);
     assert_eq!(settings.day_start_hour, 0);
     assert_eq!(
@@ -375,4 +376,67 @@ fn damaged_file_is_corrupt_and_never_panics() {
     }
     assert!(corrupt > 0, "no damage was detected, so nothing was tested");
     println!("{corrupt} offsets reported Corrupt");
+}
+
+/// The files were written by the released v0.1.0. They must stay readable as they are.
+#[test]
+fn data_of_version_0_1_is_read_unchanged() {
+    let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/v0.1");
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::copy(data.join("yulist.redb"), dir.path().join("yulist.redb")).unwrap();
+    let store = Store::open(dir.path()).unwrap();
+    let settings = store.settings().unwrap();
+    assert_eq!(
+        settings,
+        Settings {
+            language: Some("id".into()),
+            theme: ThemeChoice::Dark,
+            accent: Accent::Green,
+            first_day: FirstDay::Sunday,
+            day_start_hour: 3,
+            ..Settings::default()
+        }
+    );
+    let day = Period::Day(date(2026, 12, 27));
+    let tasks = store.in_period(day).unwrap();
+    let titles: Vec<_> = tasks.iter().map(|task| task.title.as_str()).collect();
+    assert_eq!(
+        titles,
+        ["Kumpulkan laporan", "洗濯物を取り込む", "Beli galon"]
+    );
+    assert_eq!(tasks[0].note, "Baris satu\nBaris dua");
+    assert!(tasks[0].important && tasks[1].done_at.is_some());
+    assert!(tasks.iter().all(|task| task.origin.is_none()));
+
+    let other = tempfile::tempdir().unwrap();
+    let restored = Store::open(other.path()).unwrap();
+    let backup = data.join("backup.json");
+    let now = "2027-01-01T03:00:00Z".parse().unwrap();
+    assert_eq!(import(&restored, &backup, other.path(), now), Ok(3));
+    assert_eq!(restored.all(), store.all());
+}
+
+#[test]
+fn days_are_read_in_one_go_and_without_targets() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::open(dir.path()).unwrap();
+    let week = Task {
+        period: Period::Week(date(2027, 1, 4)),
+        ..task(9, 1, 0)
+    };
+    let tasks = [
+        task(1, 3, 0),
+        task(2, 1, 5),
+        task(3, 1, 2),
+        task(4, 7, 0),
+        week,
+    ];
+    store.apply(&tasks.map(Change::Put)).unwrap();
+    let ids = |first, last| -> Vec<u64> {
+        let days = store.in_days(date(2027, 1, first), date(2027, 1, last));
+        days.unwrap().iter().map(|task| task.id).collect()
+    };
+    assert_eq!(ids(1, 6), [3, 2, 1]);
+    assert_eq!(ids(3, 7), [1, 4]);
+    assert!(ids(4, 6).is_empty());
 }

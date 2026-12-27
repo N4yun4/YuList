@@ -13,7 +13,7 @@ use slint::{ComponentHandle, LogicalPosition};
 use yulist::app::bridge::{App, StartProblem, Theme, Ui, View, build};
 use yulist::app::{AppState, locale};
 use yulist::domain::{Period, Task};
-use yulist::store::{self, Density, FirstDay, Settings, Store, ThemeChoice};
+use yulist::store::{self, Density, FirstDay, Page, Settings, Store, ThemeChoice};
 
 #[test]
 fn add_toggle_delete_undo_by_keyboard() {
@@ -213,7 +213,7 @@ fn row_menu_marks_moves_and_deletes_by_keyboard() {
     let (dir, ui) = start(&["first", "second", "third"]);
     press(&ui, Key::DownArrow);
     press(&ui, Key::DownArrow);
-    // Open, Important, Move up, Move down, Delete; entries that cannot be used are skipped.
+    // Open, Important, Move to, Move up, Move down, Delete; entries that cannot be used are skipped.
     let choose = |steps_down: usize| {
         press(&ui, Key::Menu);
         for _ in 0..steps_down {
@@ -225,12 +225,12 @@ fn row_menu_marks_moves_and_deletes_by_keyboard() {
     choose(1);
     let important = by_role(&ui, AccessibleRole::ListItem)[1].accessible_description();
     assert_eq!(important.unwrap(), "Important");
-    choose(2);
+    choose(3);
     assert_eq!(rows(&ui), ["second", "first", "third"]);
     // "second" is on top now, so "Move up" is skipped.
-    choose(2);
+    choose(3);
     assert_eq!(rows(&ui), ["first", "second", "third"]);
-    choose(4);
+    choose(5);
     assert_eq!(rows(&ui), ["first", "third"]);
     press_with(&ui, Key::Control, 'z');
     choose(0);
@@ -249,7 +249,7 @@ fn an_open_menu_acts_on_its_own_task_after_the_list_changed() {
     let first = slint::Model::row_data(&elsewhere.get_tasks(), 0).unwrap();
     elsewhere.invoke_delete(first.id);
     assert_eq!(rows(&ui), ["second", "third"]);
-    for _ in 0..4 {
+    for _ in 0..5 {
         press(&ui, Key::DownArrow);
     }
     press(&ui, Key::Return);
@@ -394,6 +394,7 @@ fn saved_settings_are_applied_at_start() {
         density: Density::Compact,
         motion: store::Motion::Off,
         always_on_top: true,
+        first_page: Page::Day,
         ..Settings::default()
     };
     seed(dir.path(), settings, &["satu"]);
@@ -402,14 +403,17 @@ fn saved_settings_are_applied_at_start() {
     assert!(theme.get_dark());
     assert_eq!(
         theme.get_accent(),
-        slint::Color::from_rgb_u8(0x84, 0xB3, 0xEE)
+        slint::Color::from_rgb_u8(0x8D, 0xBB, 0xF5)
     );
     assert_eq!(theme.get_scale(), 1.15);
     assert_eq!(theme.get_row_height(), 32. * 1.15);
     assert_eq!(theme.get_motion(), 0);
     assert!(ui.window().global::<App>().get_always_on_top());
     assert!(shown(&ui, "0 dari 1 selesai"));
-    assert_eq!(labels(&ui, AccessibleRole::Tab), ["Hari", "Setelan"]);
+    assert_eq!(
+        labels(&ui, AccessibleRole::Tab),
+        ["Hari", "Minggu", "Bulan", "Beranda"]
+    );
     let indonesian = locale::pick(Some("id"), &[]);
     assert!(shown(&ui, &locale::day_title(indonesian, today())));
 }
@@ -433,11 +437,11 @@ fn corrupt_store_shows_recovery() {
     assert!(labels(&ui, AccessibleRole::Tab).is_empty());
     let untouched = std::fs::read(dir.path().join("yulist.redb")).unwrap();
     assert_eq!(untouched, damaged, "nothing may change before the choice");
-    let buttons = by_role(&ui, AccessibleRole::Button);
+    let buttons = choices(&ui);
     assert_eq!(buttons.len(), 2);
     buttons[0].invoke_accessible_default_action();
 
-    assert_eq!(rows(&ui), ["one", "two"]);
+    assert_eq!(day_rows(&ui), ["one", "two"]);
     let kept = std::fs::read(dir.path().join("yulist.corrupt-1.redb")).unwrap();
     assert_eq!(kept, damaged);
     // The app is usable at once.
@@ -453,13 +457,13 @@ fn recovery_can_start_empty() {
     let damaged = damage(dir.path());
     let ui = open(dir.path());
     // Without a backup, starting empty is the only offer.
-    let buttons = by_role(&ui, AccessibleRole::Button);
+    let buttons = choices(&ui);
     assert_eq!(buttons.len(), 1);
     click(&buttons[0]);
     press_with(&ui, Key::Control, 'n');
     type_text(&ui, "fresh");
     press(&ui, Key::Return);
-    assert_eq!(rows(&ui), ["fresh"]);
+    assert_eq!(day_rows(&ui), ["fresh"]);
     let kept = std::fs::read(dir.path().join("yulist.corrupt-1.redb")).unwrap();
     assert_eq!(kept, damaged);
 }
@@ -482,7 +486,7 @@ fn a_store_from_a_newer_version_is_only_reported() {
     }
     let ui = open(dir.path());
     assert!(labels(&ui, AccessibleRole::Tab).is_empty());
-    assert!(by_role(&ui, AccessibleRole::Button).is_empty());
+    assert!(choices(&ui).is_empty());
     drop(ui);
     assert_eq!(
         Store::open(dir.path()).err(),
@@ -498,7 +502,7 @@ fn a_store_in_use_can_be_tried_again() {
     seed(dir.path(), english(), &["one"]);
     let other = Store::open(dir.path()).unwrap();
     let ui = open(dir.path());
-    let retry = by_role(&ui, AccessibleRole::Button).remove(0);
+    let retry = choices(&ui).remove(0);
     click(&retry);
     assert!(labels(&ui, AccessibleRole::Tab).is_empty());
     drop(other);
@@ -583,8 +587,8 @@ fn recovery_uses_an_older_backup_when_the_newest_cannot_be_read() {
     damage(dir.path());
 
     let ui = open(dir.path());
-    by_role(&ui, AccessibleRole::Button)[0].invoke_accessible_default_action();
-    assert_eq!(rows(&ui), ["one"]);
+    choices(&ui)[0].invoke_accessible_default_action();
+    assert_eq!(day_rows(&ui), ["one"]);
 }
 
 #[test]
@@ -803,13 +807,18 @@ fn the_menu_moves_the_keyboard_to_its_row_only_after_a_choice() {
 #[test]
 fn an_empty_list_shows_that_it_has_the_keyboard() {
     let (_dir, ui) = start(&["only"]);
-    let rings = || ElementHandle::find_by_element_type_name(ui.window(), "FocusRing").count();
+    let rings = || -> Vec<_> {
+        ElementHandle::find_by_element_type_name(ui.window(), "FocusRing")
+            .map(|ring| ring.absolute_position().y)
+            .collect()
+    };
     press(&ui, Key::DownArrow);
     press(&ui, Key::Delete);
     assert!(shown(&ui, "Nothing planned for this day"));
-    assert!(rings() > 0);
+    let list = rings();
+    assert!(!list.is_empty());
     press_with(&ui, Key::Control, 'n');
-    assert_eq!(rings(), 0);
+    assert!(rings().iter().all(|ring| !list.contains(ring)));
 }
 
 #[test]
@@ -912,8 +921,8 @@ fn damaged_settings_can_be_recovered_from() {
     });
     let ui = open(dir.path());
     assert!(labels(&ui, AccessibleRole::Tab).is_empty());
-    by_role(&ui, AccessibleRole::Button)[0].invoke_accessible_default_action();
-    assert_eq!(rows(&ui), ["one"]);
+    choices(&ui)[0].invoke_accessible_default_action();
+    assert_eq!(day_rows(&ui), ["one"]);
     assert!(dir.path().join("yulist.corrupt-1.redb").exists());
 }
 
@@ -954,7 +963,7 @@ fn recovery_names_the_backup_it_will_restore() {
     let yesterday = today() - 1.days();
     let day = yesterday.day().to_string();
     assert!(app.get_backup_date().contains(&day));
-    by_role(&ui, AccessibleRole::Button)[0].invoke_accessible_default_action();
+    choices(&ui)[0].invoke_accessible_default_action();
     drop(ui);
     assert_eq!(Store::open(dir.path()).unwrap().all().unwrap().len(), 1);
 }
@@ -967,7 +976,7 @@ fn a_restore_that_cannot_work_leaves_the_damaged_file_in_place() {
     let ui = open(dir.path());
     // Both go bad after the screen has offered one of them.
     backups.iter().for_each(spoil);
-    by_role(&ui, AccessibleRole::Button)[0].invoke_accessible_default_action();
+    choices(&ui)[0].invoke_accessible_default_action();
     assert!(labels(&ui, AccessibleRole::Tab).is_empty());
     let app = ui.window().global::<App>();
     assert!(app.get_recovery_failed());
@@ -988,8 +997,8 @@ fn restoring_works_when_the_damaged_file_has_gone() {
     damaged_with_backups(dir.path());
     let ui = open(dir.path());
     std::fs::remove_file(dir.path().join("yulist.redb")).unwrap();
-    by_role(&ui, AccessibleRole::Button)[0].invoke_accessible_default_action();
-    assert_eq!(rows(&ui), ["one", "two"]);
+    choices(&ui)[0].invoke_accessible_default_action();
+    assert_eq!(day_rows(&ui), ["one", "two"]);
 }
 
 #[test]
@@ -1004,8 +1013,8 @@ fn restoring_fills_an_empty_file_but_keeps_one_with_tasks() {
         let ui = open(dir.path());
         std::fs::remove_file(dir.path().join("yulist.redb")).unwrap();
         seed(dir.path(), english(), there);
-        by_role(&ui, AccessibleRole::Button)[0].invoke_accessible_default_action();
-        assert_eq!(rows(&ui), after);
+        choices(&ui)[0].invoke_accessible_default_action();
+        assert_eq!(day_rows(&ui), after);
     }
 }
 
@@ -1261,12 +1270,12 @@ fn a_missing_task_file_can_be_restored_from_a_backup() {
     assert_eq!(problem(&ui), StartProblem::Missing);
     assert_eq!(ui.window().global::<App>().get_backup_tasks(), 2);
     assert!(!file.exists(), "nothing may change before the choice");
-    let buttons = by_role(&ui, AccessibleRole::Button);
+    let buttons = choices(&ui);
     assert_eq!(buttons.len(), 2);
     buttons[0].invoke_accessible_default_action();
-    assert_eq!(rows(&ui), ["one", "two"]);
+    assert_eq!(day_rows(&ui), ["one", "two"]);
     drop(ui);
-    assert_eq!(rows(&open(dir.path())), ["one", "two"]);
+    assert_eq!(day_rows(&open(dir.path())), ["one", "two"]);
 }
 
 #[test]
@@ -1276,7 +1285,7 @@ fn starting_empty_without_the_task_file_is_asked_only_once() {
     damaged_with_backups(dir.path());
     std::fs::remove_file(dir.path().join("yulist.redb")).unwrap();
     let ui = open(dir.path());
-    let buttons = by_role(&ui, AccessibleRole::Button);
+    let buttons = choices(&ui);
     assert_eq!(problem(&ui), StartProblem::Missing);
     buttons[1].invoke_accessible_default_action();
     assert_eq!(problem(&ui), StartProblem::None);
@@ -1294,7 +1303,7 @@ fn a_damaged_file_that_was_only_set_aside_is_not_forgotten() {
     store::set_aside_corrupt(dir.path()).unwrap();
     let ui = open(dir.path());
     assert_eq!(problem(&ui), StartProblem::Missing);
-    let buttons = by_role(&ui, AccessibleRole::Button);
+    let buttons = choices(&ui);
     assert_eq!(buttons.len(), 1, "there is no backup");
     buttons[0].invoke_accessible_default_action();
     drop(ui);
@@ -1309,7 +1318,7 @@ fn a_restore_that_cannot_work_leaves_the_file_missing() {
     std::fs::remove_file(dir.path().join("yulist.redb")).unwrap();
     let ui = open(dir.path());
     backups.iter().for_each(spoil);
-    by_role(&ui, AccessibleRole::Button)[0].invoke_accessible_default_action();
+    choices(&ui)[0].invoke_accessible_default_action();
     assert_eq!(problem(&ui), StartProblem::Missing);
     assert!(ui.window().global::<App>().get_recovery_failed());
     drop(ui);

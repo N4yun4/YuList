@@ -54,6 +54,8 @@ export component TaskMenu inherits PopupWindow {
     in property <bool> can-move-down;
     callback open();
     callback toggle-important();
+    /// To another day, week or month.
+    callback move-to();
     callback move-up();
     callback move-down();
     callback delete();
@@ -64,20 +66,21 @@ export component TaskMenu inherits PopupWindow {
     keys := FocusScope {
         property <int> current: 0;
         pure function usable(index: int) -> bool {
-            index == 2 ? root.can-move-up : index == 3 ? root.can-move-down : true
+            index == 3 ? root.can-move-up : index == 4 ? root.can-move-down : true
         }
         function step(by: int) {
-            self.current = mod(self.current + by + 5, 5);
-            if (!self.usable(self.current)) { self.current = mod(self.current + by + 5, 5); }
-            if (!self.usable(self.current)) { self.current = mod(self.current + by + 5, 5); }
+            self.current = mod(self.current + by + 6, 6);
+            if (!self.usable(self.current)) { self.current = mod(self.current + by + 6, 6); }
+            if (!self.usable(self.current)) { self.current = mod(self.current + by + 6, 6); }
         }
         function choose(index: int) {
             root.close();
             if (index == 0) { root.open(); }
             if (index == 1) { root.toggle-important(); }
-            if (index == 2) { root.move-up(); }
-            if (index == 3) { root.move-down(); }
-            if (index == 4) { root.delete(); }
+            if (index == 2) { root.move-to(); }
+            if (index == 3) { root.move-up(); }
+            if (index == 4) { root.move-down(); }
+            if (index == 5) { root.delete(); }
         }
         key-pressed(event) => {
             if (event.text == Key.DownArrow || event.text == Key.Tab) {
@@ -106,6 +109,7 @@ export component TaskMenu inherits PopupWindow {
             for label[i] in [
                 @tr("Open"),
                 root.important ? @tr("Not important") : @tr("Important"),
+                @tr("Move to…"),
                 @tr("Move up"),
                 @tr("Move down"),
                 @tr("Delete"),

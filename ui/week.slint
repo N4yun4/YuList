@@ -1,0 +1,170 @@
+import { App, Cell, View } from "app.slint";
+import { Drag, SlimList, TaskKeys } from "board.slint";
+import { FocusRing, IconButton, Icons, Pressable } from "components.slint";
+import { Theme } from "theme.slint";
+
+component WeekCard inherits Rectangle {
+    in property <Cell> cell;
+    in property <int> index;
+    /// The keyboard is on this card, or the open task is in it.
+    in property <bool> marked;
+    in property <bool> keyboard;
+    callback open(id: string);
+    callback menu(row: int, place: Point);
+    callback pressed();
+    callback add();
+    property <bool> whole: root.index == 7;
+    property <bool> chosen: App.cell == root.index;
+    property <string> name: root.whole ? (App.is-current ? @tr("This week") : @tr("Any day")) : root.cell.weekday + " " + root.cell.number;
+    out property <length> list-top: list.y;
+    property <bool> target: Drag.over(self.absolute-position, self.width, self.height);
+
+    border-radius: Theme.card-radius;
+    background: root.target ? Theme.card-over : Theme.card;
+    border-width: root.target || (root.chosen && root.keyboard) ? 2px : 1px;
+    border-color: root.target || (root.chosen && root.keyboard) ? Theme.accent : Theme.card-line;
+    accessible-role: groupbox;
+    accessible-label: root.whole ? root.name : root.cell.label;
+
+    TouchArea { clicked => { root.pressed(); } }
+    head := HorizontalLayout {
+        y: 6px;
+        x: 6px;
+        width: parent.width - 12px;
+        height: 28px * Theme.scale;
+        spacing: 4px;
+        title := Pressable {
+            tab-stop: false;
+            enabled: !root.whole;
+            label: root.whole ? root.name : @tr("Open {}", root.cell.label);
+            horizontal-stretch: 1;
+            border-radius: 7px;
+            HorizontalLayout {
+                padding-left: 8px;
+                spacing: 6px;
+                Text {
+                    horizontal-stretch: 1;
+                    text: root.name;
+                    color: root.cell.today ? Theme.accent : Theme.text;
+                    font-size: 13px * Theme.scale;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                    overflow: elide;
+                    accessible-role: none;
+                }
+                if root.cell.total > 0 && root.width >= 125px * Theme.scale: Text {
+                    text: root.cell.done + "/" + root.cell.total;
+                    color: Theme.muted;
+                    font-size: Theme.small-size;
+                    vertical-alignment: center;
+                    accessible-role: none;
+                }
+            }
+            clicked => { App.open-day(root.cell.key); }
+        }
+        IconButton {
+            tab-stop: false;
+            width: 26px * Theme.scale;
+            height: 28px * Theme.scale;
+            label: root.whole ? @tr("Add task for the week") : @tr("Add task on {}", root.cell.label);
+            icon: Icons.plus;
+            clicked => { root.add(); }
+        }
+    }
+    list := SlimList {
+        x: 6px;
+        y: head.y + head.height + 2px;
+        width: parent.width - 12px;
+        height: max(0px, parent.height - self.y - 6px);
+        tasks: root.cell.tasks;
+        current: root.marked ? App.current : -1;
+        focused: root.keyboard;
+        open(id) => { root.open(id); }
+        menu(row, place) => { root.menu(row, place); }
+        pressed => { root.pressed(); }
+        dropped(id) => { root.dropped(id); }
+    }
+    callback dropped(id: string);
+}
+
+/// The seven days and the week as a whole, each a card.
+export component WeekView inherits Rectangle {
+    callback open(id: string, by-keyboard: bool);
+    /// The keyboard should go to the field for new tasks.
+    callback add();
+    out property <bool> has-focus: keys.has-focus;
+
+    property <int> columns: self.width >= 1180px * Theme.scale ? 8 : 4;
+    property <int> lines: 8 / root.columns;
+    property <length> gap: 10px;
+    property <length> card-width: (grid.width - (root.columns - 1) * root.gap) / root.columns;
+    property <length> card-height: (grid.height - (root.lines - 1) * root.gap) / root.lines;
+    pure function left(cell: int) -> length { mod(cell, root.columns) * (root.card-width + root.gap) }
+    pure function top(cell: int) -> length { floor(cell / root.columns) * (root.card-height + root.gap) }
+    /// The card at a place in the window, or -1 between them.
+    pure function card-at() -> int {
+        for-cell(floor((Drag.x - grid.absolute-position.x) / (root.card-width + root.gap)),
+            floor((Drag.y - grid.absolute-position.y) / (root.card-height + root.gap)))
+    }
+    pure function for-cell(column: int, line: int) -> int {
+        column < 0 || line < 0 || column >= root.columns || line >= root.lines
+            || Drag.x - grid.absolute-position.x > root.left(column) + root.card-width
+            || Drag.y - grid.absolute-position.y > root.top(line * root.columns) + root.card-height
+            ? -1 : line * root.columns + column
+    }
+    function drop(id: string) {
+        if (root.card-at() >= 0) { App.move-to(id, App.week[root.card-at()].key); }
+    }
+    function choose-cell(cell: int) {
+        if (cell == App.cell) { return; }
+        if (App.detail-open && !App.close-detail()) { return; }
+        App.cell = cell;
+        App.current = -1;
+    }
+    public function take-focus(with-ring: bool) { keys.take-focus(with-ring); }
+
+    keys := TaskKeys {
+        accessible-label: App.title;
+        tasks: App.week[App.cell].tasks;
+        row-place: {
+            x: grid.x + root.left(App.cell) + 6px,
+            y: grid.y + root.top(App.cell) + 36px * Theme.scale + max(0, App.current) * Theme.slim-height,
+        };
+        open(id) => { root.open(id, true); }
+        side(by) => {
+            root.choose-cell(clamp(App.cell + by, 0, 7));
+            self.choose(0);
+        }
+    }
+    grid := Rectangle {
+        x: 20px;
+        y: 0;
+        width: parent.width - 40px;
+        height: parent.height - 18px;
+        for cell[i] in App.week: card := WeekCard {
+            x: root.left(i);
+            y: root.top(i);
+            width: root.card-width;
+            height: root.card-height;
+            cell: cell;
+            index: i;
+            keyboard: keys.shows-focus && i == App.cell;
+            marked: i == App.cell && (keys.has-focus || App.detail-open);
+            open(id) => { root.open(id, false); }
+            menu(row, place) => {
+                root.choose-cell(i);
+                App.current = row;
+                keys.show-menu(row, place);
+            }
+            pressed => {
+                root.choose-cell(i);
+                keys.take-focus(false);
+            }
+            add => {
+                root.choose-cell(i);
+                root.add();
+            }
+            dropped(id) => { root.drop(id); }
+        }
+    }
+}

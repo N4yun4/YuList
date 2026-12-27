@@ -469,3 +469,100 @@ msgstr "Di Windows ini dimatikan, lihat Pengaturan > Aplikasi > Startup."
 
 msgid "Made with Slint"
 msgstr "Dibuat dengan Slint"
+
+msgid "+{} more"
+msgstr "+{} lagi"
+
+msgid "Add task for the week"
+msgstr "Tambah tugas untuk minggu ini"
+
+msgid "Add task on {}"
+msgstr "Tambah tugas pada {}"
+
+msgid "Any day"
+msgstr "Tanpa hari"
+
+msgid "Close YuList"
+msgstr "Tutup YuList"
+
+msgid "Dark theme"
+msgstr "Tema gelap"
+
+msgid "Earlier"
+msgstr "Mundur satu periode"
+
+msgid "Home"
+msgstr "Beranda"
+
+msgid "Later"
+msgstr "Maju satu periode"
+
+msgid "Light theme"
+msgstr "Tema terang"
+
+msgid "Maximize"
+msgstr "Besarkan"
+
+msgid "Minimize"
+msgstr "Kecilkan"
+
+msgid "Month"
+msgstr "Bulan"
+
+msgid "Month targets"
+msgstr "Target bulan"
+
+msgid "Month view"
+msgstr "Tampilan Bulan"
+
+msgid "Move to…"
+msgstr "Pindahkan ke…"
+
+msgid "Next week"
+msgstr "Minggu berikutnya"
+
+msgid "No tasks"
+msgstr "Belum ada tugas"
+
+msgid "Open {}"
+msgstr "Buka {}"
+
+msgid "Previous week"
+msgstr "Minggu sebelumnya"
+
+msgid "Restore size"
+msgstr "Kembalikan ukuran"
+
+msgid "Target of {}"
+msgstr "Target {}"
+
+msgid "Targets for the month go here. Drag one onto a day when you take it up."
+msgstr "Target bulan ini ditulis di sini. Seret ke sebuah tanggal saat mulai dikerjakan."
+
+msgid "This month"
+msgstr "Bulan ini"
+
+msgid "This week"
+msgstr "Minggu ini"
+
+msgid "Week"
+msgstr "Minggu"
+
+msgid "Week targets"
+msgstr "Target minggu"
+
+msgid "Week view"
+msgstr "Tampilan Minggu"
+
+msgid "Whole month"
+msgstr "Satu bulan"
+
+msgid "Whole week"
+msgstr "Satu minggu"
+
+msgid "YuList opens with"
+msgstr "Tampilan pertama"
+
+msgid "{n} open task"
+msgid_plural "{n} open tasks"
+msgstr[0] "{n} tugas terbuka"

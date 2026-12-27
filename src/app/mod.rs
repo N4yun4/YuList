@@ -6,4 +6,4 @@ pub mod locale;
 mod rows;
 mod state;
 
-pub use state::{ActionError, AppState};
+pub use state::{ActionError, AppState, Group};

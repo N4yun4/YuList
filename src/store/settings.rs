@@ -19,14 +19,20 @@ choice!(FirstDay {
     Sunday,
     Saturday
 });
+choice!(Page {
+    Home,
+    Day,
+    Week,
+    Month
+});
 choice!(ThemeChoice {
     System,
     Light,
     Dark
 });
 choice!(Accent {
-    Green,
     Blue,
+    Green,
     Purple,
     Orange,
     Pink,
@@ -66,6 +72,9 @@ pub struct Settings {
     pub language: Option<String>,
     #[serde(deserialize_with = "or_default")]
     pub first_day: FirstDay,
+    /// What the app opens with.
+    #[serde(deserialize_with = "or_default")]
+    pub first_page: Page,
     #[serde(deserialize_with = "day_start_hour")]
     pub day_start_hour: i8,
     #[serde(deserialize_with = "or_default")]

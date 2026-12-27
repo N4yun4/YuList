@@ -6,17 +6,22 @@ use raw_window_handle::{
     DisplayHandle, HandleError, HasDisplayHandle, HasWindowHandle, RawWindowHandle,
     Win32WindowHandle, WindowHandle,
 };
-use windows_sys::Win32::Foundation::{HWND, LPARAM, RECT};
-use windows_sys::Win32::Graphics::Dwm::{DWMWA_USE_IMMERSIVE_DARK_MODE, DwmSetWindowAttribute};
+use windows_sys::Win32::Foundation::{HANDLE, HWND, LPARAM, RECT};
+use windows_sys::Win32::Graphics::Dwm::{
+    DWMWA_USE_IMMERSIVE_DARK_MODE, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND,
+    DwmSetWindowAttribute,
+};
 use windows_sys::Win32::Graphics::Gdi::{MONITOR_DEFAULTTONULL, MonitorFromRect};
 use windows_sys::Win32::System::Threading::GetCurrentThreadId;
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    EnumThreadWindows, GWL_STYLE, GetWindowLongW, IsWindowVisible, WS_CAPTION,
+    EnumThreadWindows, GWL_STYLE, GetWindowLongW, IsWindowVisible, PostMessageW, SC_MINIMIZE,
+    SetPropW, WM_SYSCOMMAND, WS_CAPTION,
 };
 use windows_sys::core::BOOL;
 
-/// Height of the strip a window is dragged by, in physical pixels.
-const TITLE_BAR: i32 = 32;
+/// Height of the strip a window is dragged by, in physical pixels. It is higher on a scaled
+/// screen, but this much of it is always there.
+const TITLE_BAR: i32 = 48;
 
 /// Whether the title bar of a window placed there could be reached with the mouse.
 pub fn is_reachable(x: i32, y: i32, width: u32) -> bool {
@@ -79,22 +84,27 @@ unsafe extern "system" fn first_with_title_bar(window: HWND, found: LPARAM) -> B
     0
 }
 
-/// Colours the title bars of this thread's windows. Without it they follow Windows,
-/// whatever theme the app shows.
-pub fn set_dark_title_bar(dark: bool) {
-    // SAFETY: the callback has the expected signature and takes the flag by value.
-    unsafe {
-        EnumThreadWindows(
-            GetCurrentThreadId(),
-            Some(set_title_bar),
-            LPARAM::from(dark),
-        )
-    };
+/// Slint takes back its own `minimized` when it is set while anything is animated, such as the
+/// button that was clicked for it.
+pub fn minimize() {
+    if let Some(Owner(window)) = main_window() {
+        // SAFETY: a message without pointers; Windows checks the handle.
+        unsafe { PostMessageW(window.get() as HWND, WM_SYSCOMMAND, SC_MINIMIZE as usize, 0) };
+    }
 }
 
-unsafe extern "system" fn set_title_bar(window: HWND, dark: LPARAM) -> BOOL {
+/// Gives this thread's windows a border in the theme of the app, which would follow Windows
+/// otherwise. In Windows 11 the window also gets the round corners and the shadow that it lost
+/// together with its title bar; Windows 10 does not know of them and refuses.
+pub fn dress(dark: bool) {
+    // SAFETY: the callback has the expected signature and takes the flag by value.
+    unsafe { EnumThreadWindows(GetCurrentThreadId(), Some(dress_one), LPARAM::from(dark)) };
+}
+
+unsafe extern "system" fn dress_one(window: HWND, dark: LPARAM) -> BOOL {
     let dark = dark as BOOL;
-    // SAFETY: `window` comes from the enumeration, and the attribute is one BOOL.
+    let corners = DWMWCP_ROUND;
+    // SAFETY: `window` comes from the enumeration, and the attributes are of these types.
     unsafe {
         DwmSetWindowAttribute(
             window,
@@ -102,6 +112,15 @@ unsafe extern "system" fn set_title_bar(window: HWND, dark: LPARAM) -> BOOL {
             (&raw const dark).cast(),
             size_of::<BOOL>() as u32,
         );
+        DwmSetWindowAttribute(
+            window,
+            DWMWA_WINDOW_CORNER_PREFERENCE as u32,
+            (&raw const corners).cast(),
+            size_of_val(&corners) as u32,
+        );
+        // Without a title bar, Windows takes a maximized window for a full screen one, and a
+        // taskbar that hides itself would not come back.
+        SetPropW(window, windows_sys::w!("NonRudeHWND"), 1 as HANDLE);
     }
     1
 }

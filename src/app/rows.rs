@@ -3,7 +3,7 @@
 use slint::{Model, SharedString, VecModel};
 
 use super::bridge::{BackupRow, TaskRow};
-use crate::domain::Task;
+use crate::domain::{Period, Task};
 
 /// A row of a list, told apart from the others by its id.
 pub trait Row: Clone + PartialEq + 'static {
@@ -22,12 +22,23 @@ impl Row for BackupRow {
     }
 }
 
-pub fn row(task: &Task) -> TaskRow {
+/// `name` gives the name of the period that the task was a target of.
+pub fn row(task: &Task, name: impl Fn(Period) -> SharedString) -> TaskRow {
     TaskRow {
         id: slint::format!("{}", task.id),
         title: task.title.as_str().into(),
         done: task.done_at.is_some(),
         important: task.important,
+        origin: task.origin.map(name).unwrap_or_default(),
+    }
+}
+
+/// Sets the row at `index`, which is there or comes next, if it is not that already.
+pub fn put<T: Clone + PartialEq + 'static>(model: &VecModel<T>, index: usize, row: T) {
+    match model.row_data(index) {
+        None => model.push(row),
+        Some(old) if old != row => model.set_row_data(index, row),
+        Some(_) => {}
     }
 }
 

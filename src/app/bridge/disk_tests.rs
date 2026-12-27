@@ -8,7 +8,7 @@ use super::{App, Link, Theme, Ui, build, build_with};
 use crate::app::AppState;
 use crate::domain::Task;
 use crate::platform::{autostart, system};
-use crate::store::{self, FirstDay, Settings, Store, ThemeChoice, disk};
+use crate::store::{self, FirstDay, Page, Settings, Store, ThemeChoice, disk};
 
 #[allow(dead_code)]
 #[path = "../../../tests/drive/mod.rs"]
@@ -121,7 +121,7 @@ fn a_disk_that_stays_away_shows_the_problem_and_gives_the_text_back() {
 
     disk::set_gone(false);
     // The screen follows the language of Windows after the second try.
-    by_role(&ui, AccessibleRole::Button)[0].invoke_accessible_default_action();
+    choices(&ui)[0].invoke_accessible_default_action();
     assert_eq!(field(&ui, "Note"), "typed text");
     press(&ui, Key::Escape);
     press(&ui, Key::Escape);
@@ -178,9 +178,9 @@ fn a_restore_that_fails_anywhere_leaves_the_damaged_file_in_place() {
         let damaged = damage(dir.path());
         let ui = open(dir.path());
         disk::fail_after(writes);
-        by_role(&ui, AccessibleRole::Button)[0].invoke_accessible_default_action();
+        choices(&ui)[0].invoke_accessible_default_action();
         if disk::still_waiting() {
-            assert_eq!(rows(&ui), ["one", "two"]);
+            assert_eq!(day_rows(&ui), ["one", "two"]);
             return true;
         }
         if labels(&ui, AccessibleRole::Tab).is_empty() {
@@ -190,11 +190,11 @@ fn a_restore_that_fails_anywhere_leaves_the_damaged_file_in_place() {
             // The next start offers the same again, and this time it works.
             drop(ui);
             let ui = open(dir.path());
-            by_role(&ui, AccessibleRole::Button)[0].invoke_accessible_default_action();
-            assert_eq!(rows(&ui), ["one", "two"], "write {writes}");
+            choices(&ui)[0].invoke_accessible_default_action();
+            assert_eq!(day_rows(&ui), ["one", "two"], "write {writes}");
         } else {
             // The failure came after everything was stored.
-            assert_eq!(rows(&ui), ["one", "two"], "write {writes}");
+            assert_eq!(day_rows(&ui), ["one", "two"], "write {writes}");
         }
         false
     };
@@ -213,7 +213,7 @@ fn a_restore_that_fails_anywhere_asks_again_when_the_file_was_missing() {
         std::fs::remove_file(dir.path().join("yulist.redb")).unwrap();
         let ui = open(dir.path());
         disk::fail_after(writes);
-        by_role(&ui, AccessibleRole::Button)[0].invoke_accessible_default_action();
+        choices(&ui)[0].invoke_accessible_default_action();
         let held_out = disk::still_waiting();
         if labels(&ui, AccessibleRole::Tab).is_empty() {
             let app = ui.window().global::<App>();
@@ -223,10 +223,10 @@ fn a_restore_that_fails_anywhere_asks_again_when_the_file_was_missing() {
             let ui = open(dir.path());
             let app = ui.window().global::<App>();
             assert_eq!(app.get_problem(), super::StartProblem::Missing);
-            by_role(&ui, AccessibleRole::Button)[0].invoke_accessible_default_action();
-            assert_eq!(rows(&ui), ["one", "two"], "write {writes}");
+            choices(&ui)[0].invoke_accessible_default_action();
+            assert_eq!(day_rows(&ui), ["one", "two"], "write {writes}");
         } else {
-            assert_eq!(rows(&ui), ["one", "two"], "write {writes}");
+            assert_eq!(day_rows(&ui), ["one", "two"], "write {writes}");
         }
         held_out
     };
@@ -243,7 +243,7 @@ fn a_task_file_that_vanishes_is_reported_and_not_replaced() {
     press(&ui, Key::Space);
     assert!(shown(&ui, "Your task file is missing"));
     click(&one(&ui, "Restore backup"));
-    assert_eq!(rows(&ui), ["a"]);
+    assert_eq!(day_rows(&ui), ["a"]);
 }
 
 #[test]
@@ -290,7 +290,7 @@ fn delete_failing_after(writes: u32, vanish: bool) -> bool {
     let held_out = disk::still_waiting();
     disk::set_gone(false);
     if labels(&ui, AccessibleRole::Tab).is_empty() {
-        by_role(&ui, AccessibleRole::Button)[0].invoke_accessible_default_action();
+        choices(&ui)[0].invoke_accessible_default_action();
     }
     if shown(&ui, "Undo") {
         click(&one(&ui, "Undo"));

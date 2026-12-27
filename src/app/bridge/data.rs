@@ -6,7 +6,7 @@ use std::sync::PoisonError;
 use jiff::Timestamp;
 use slint::{ComponentHandle, Model, SharedString};
 
-use super::{BackupReason, BackupRow, Bridge, Link, Notice, Prefs, Question, Section, View};
+use super::{BackupReason, BackupRow, Bridge, Link, Notice, Prefs, Question, Section};
 use crate::app::{locale, rows};
 use crate::platform::{shell, window as platform_window};
 use crate::store::{self, Backup, BackupKind, ImportError, Store, StoreError};
@@ -181,7 +181,7 @@ impl Bridge {
     ) {
         // Text that cannot be saved would be missing from the backup, too.
         if !self.close_detail() {
-            self.ui(|_, app| app.set_view(View::Day));
+            self.show_page_view();
             return;
         }
         let Some(result) = self.state.borrow_mut().as_mut().map(|state| {

@@ -19,6 +19,19 @@ impl Period {
         Period::Week(start.saturating_add(Weekday::Monday.since(first_day).days()))
     }
 
+    pub fn month_containing(date: Date) -> Period {
+        Period::Month {
+            year: date.year(),
+            month: date.month(),
+        }
+    }
+
+    /// The seven days of a week, in the order they are shown.
+    pub fn days_of_week(date: Date, first_day: Weekday) -> [Date; 7] {
+        let start = date.saturating_sub(date.weekday().since(first_day).days());
+        std::array::from_fn(|day| start.saturating_add((day as i64).days()))
+    }
+
     /// `(kind, days since 1970-01-01 of the first day)`, kind being 0 day, 1 week, 2 month.
     pub fn key(self) -> (u8, i32) {
         let (kind, start) = match self {
@@ -49,6 +62,19 @@ mod tests {
             Period::week_containing(date(2027, 1, 2), Weekday::Saturday),
             Period::Week(date(2027, 1, 4))
         );
+    }
+
+    #[test]
+    fn days_of_a_week_belong_to_that_week() {
+        for first_day in [Weekday::Monday, Weekday::Sunday, Weekday::Saturday] {
+            let week = Period::week_containing(date(2027, 1, 3), first_day);
+            let days = Period::days_of_week(date(2027, 1, 3), first_day);
+            assert_eq!(days[0].weekday(), first_day);
+            assert!(days.contains(&date(2027, 1, 3)));
+            for day in days {
+                assert_eq!(Period::week_containing(day, first_day), week);
+            }
+        }
     }
 
     #[test]

@@ -1,0 +1,199 @@
+import { App, Figure, TaskRow, View } from "app.slint";
+import { Check, Icon, Icons, ImportantDot, Pressable } from "components.slint";
+import { Meter } from "frame.slint";
+import { Theme } from "theme.slint";
+
+component Letter inherits Path {
+    in property <float> letter-width: 10;
+    property <length> unit: 2.7px * Theme.scale;
+    // Room for the stroke.
+    viewbox-x: -1;
+    viewbox-y: -1;
+    viewbox-width: root.letter-width + 2;
+    viewbox-height: 16;
+    width: (root.letter-width + 2) * root.unit;
+    height: 16 * root.unit;
+    stroke: Theme.on-sky;
+    stroke-width: 1.7 * root.unit;
+    stroke-line-cap: butt;
+    stroke-line-join: miter;
+}
+
+/// The name, cut like a stencil.
+component Wordmark inherits HorizontalLayout {
+    spacing: 13px * Theme.scale;
+    alignment: center;
+    accessible-role: text;
+    accessible-label: "YuList";
+    Letter { commands: "M0.4 0 L5 7 M9.6 0 L5 7 M5 9 V14"; }
+    Letter { commands: "M0.4 0 V8.6 A4.6 4.6 0 0 0 4 13.4 M6 13.4 A4.6 4.6 0 0 0 9.6 8.6 V0"; }
+    Letter { letter-width: 8; commands: "M0.4 0 V14 M2.6 13.4 H8"; }
+    // A path without any width would not be scaled like the others.
+    Rectangle {
+        width: 8.1px * Theme.scale;
+        Rectangle {
+            y: 2.7px * Theme.scale;
+            width: 4.6px * Theme.scale;
+            height: 37.8px * Theme.scale;
+            background: Theme.on-sky;
+        }
+    }
+    Letter { commands: "M9.6 0.6 H3.8 A3.2 3.2 0 0 0 3.8 7 M6.2 7 A3.2 3.2 0 0 1 6.2 13.4 H0.4"; }
+    Letter { commands: "M0 0.6 H10 M5 2.8 V14"; }
+}
+
+component NextTask inherits Pressable {
+    in property <TaskRow> task;
+    label: root.task.title;
+    height: 34px * Theme.scale;
+    border-radius: 10px;
+    HorizontalLayout {
+        padding-right: 12px;
+        tick := Rectangle {
+            width: 38px * Theme.scale;
+            accessible-role: checkbox;
+            accessible-label: root.task.title;
+            accessible-checkable: true;
+            accessible-checked: root.task.done;
+            accessible-action-default => { App.toggle(root.task.id); }
+            touch := TouchArea {
+                mouse-cursor: pointer;
+                clicked => { App.toggle(root.task.id); }
+            }
+            Check {
+                done: root.task.done;
+                has-hover: touch.has-hover;
+            }
+        }
+        Text {
+            horizontal-stretch: 1;
+            preferred-width: 0px;
+            text: root.task.title;
+            font-family: App.font-for(root.task.title);
+            color: Theme.text;
+            vertical-alignment: center;
+            overflow: elide;
+            accessible-role: none;
+        }
+        if root.task.important: Rectangle {
+            width: 14px;
+            ImportantDot { }
+        }
+    }
+}
+
+component Capsule inherits Pressable {
+    in property <string> icon;
+    in property <Figure> figure;
+    height: 34px * Theme.scale;
+    border-radius: self.height / 2;
+    background: self.has-hover ? Theme.fill-over : Theme.fill;
+    accessible-description: root.figure.total == 0 ? @tr("No tasks")
+        : @tr("{0} of {1} done", root.figure.done, root.figure.total);
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 14px;
+        spacing: 8px;
+        VerticalLayout {
+            alignment: center;
+            Icon { commands: root.icon; }
+        }
+        Text {
+            text: root.label;
+            color: Theme.muted;
+            font-size: Theme.small-size;
+            vertical-alignment: center;
+            accessible-role: none;
+        }
+        Text {
+            text: root.figure.total == 0 ? "0" : root.figure.done + "/" + root.figure.total;
+            color: Theme.text;
+            font-size: Theme.small-size;
+            font-weight: 600;
+            vertical-alignment: center;
+            accessible-role: none;
+        }
+        VerticalLayout {
+            alignment: center;
+            Meter { figure: root.figure; }
+        }
+    }
+}
+
+/// The first page: the time, what comes next, and how far everything is.
+export component HomeView inherits Rectangle {
+    callback open(id: string);
+    property <bool> roomy: self.height >= 440px * Theme.scale;
+
+    head := VerticalLayout {
+        y: root.height * (App.next.length > 0 && root.roomy ? 0.2 : 0.33);
+        width: 100%;
+        height: self.preferred-height;
+        spacing: 14px;
+        Wordmark { }
+        HorizontalLayout {
+            alignment: center;
+            spacing: 8px;
+            Text {
+                text: App.clock;
+                color: Theme.on-sky;
+                font-size: Theme.heading-size;
+                font-weight: 600;
+            }
+            Text {
+                text: "·";
+                color: Theme.on-sky;
+                font-size: Theme.heading-size;
+                accessible-role: none;
+            }
+            Text {
+                text: App.date;
+                color: Theme.on-sky;
+                font-size: Theme.heading-size;
+            }
+        }
+    }
+    if App.next.length > 0 && root.roomy: Rectangle {
+        y: head.y + head.height + 30px * Theme.scale;
+        width: min(420px * Theme.scale, parent.width - 48px);
+        height: rows.preferred-height;
+        border-radius: 14px;
+        // Denser than other cards: the sky behind it is dark in one theme and bright in the other.
+        background: Theme.dark ? #131C30.with-alpha(0.82) : #FFFFFF.with-alpha(0.88);
+        drop-shadow-blur: 24px;
+        drop-shadow-offset-y: 8px;
+        drop-shadow-color: Theme.shadow;
+        rows := VerticalLayout {
+            padding: 6px;
+            for task in App.next: NextTask {
+                task: task;
+                clicked => { root.open(task.id); }
+            }
+        }
+    }
+    foot := HorizontalLayout {
+        y: parent.height - self.height - 22px;
+        width: 100%;
+        height: self.preferred-height;
+        alignment: center;
+        spacing: 8px;
+        Capsule {
+            label: @tr("Today");
+            icon: Icons.list;
+            figure: App.day-figure;
+            clicked => { App.show(View.day); }
+        }
+        Capsule {
+            label: @tr("Week targets");
+            icon: Icons.week;
+            figure: App.week-figure;
+            clicked => { App.show(View.week); }
+        }
+        Capsule {
+            label: @tr("Month targets");
+            icon: Icons.calendar;
+            figure: App.month-figure;
+            clicked => { App.show(View.month); }
+        }
+    }
+}

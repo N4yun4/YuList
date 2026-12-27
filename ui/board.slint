@@ -1,0 +1,323 @@
+import { App, TaskRow } from "app.slint";
+import { CalendarPopup } from "calendar.slint";
+import { Check, FocusRing, ImportantDot, ListView, ScrollBar } from "components.slint";
+import { TaskMenu } from "menu.slint";
+import { Theme } from "theme.slint";
+
+/// The task that is being dragged from one card to another. Places are those in the window.
+export global Drag {
+    in-out property <bool> active;
+    in-out property <string> title;
+    in-out property <length> x;
+    in-out property <length> y;
+    /// Over the list it comes from, where it only changes its place.
+    in-out property <bool> at-home;
+
+    public function start(title: string) {
+        self.title = title;
+        self.active = true;
+    }
+    public function follow(place: Point) {
+        self.x = place.x;
+        self.y = place.y;
+    }
+    public pure function over(corner: Point, width: length, height: length) -> bool {
+        self.active && !self.at-home && self.inside(corner, width, height)
+    }
+    public pure function inside(corner: Point, width: length, height: length) -> bool {
+        self.x >= corner.x && self.x < corner.x + width && self.y >= corner.y && self.y < corner.y + height
+    }
+}
+
+/// The title of the dragged task beside the pointer. Goes straight into the window.
+export component Ghost inherits Rectangle {
+    visible: Drag.active;
+    x: Drag.x + 10px;
+    y: Drag.y - self.height / 2;
+    width: min(text.preferred-width + 24px, 240px);
+    height: Theme.control-height;
+    border-radius: 10px;
+    background: Theme.bg;
+    border-width: 1px;
+    border-color: Theme.accent;
+    drop-shadow-blur: 14px;
+    drop-shadow-offset-y: 4px;
+    drop-shadow-color: Theme.shadow;
+    text := Text {
+        x: 12px;
+        width: parent.width - 24px;
+        height: 100%;
+        text: Drag.title;
+        font-family: App.font-for(self.text);
+        color: Theme.text;
+        vertical-alignment: center;
+        overflow: elide;
+        accessible-role: none;
+    }
+}
+
+component SlimLine inherits Rectangle {
+    in property <TaskRow> task;
+    in property <int> index;
+    in property <bool> current;
+    in property <bool> focused;
+    in property <bool> hovered;
+    in property <bool> tick-hovered;
+    callback open();
+    callback toggle();
+    height: Theme.slim-height;
+    border-radius: 7px;
+    background: root.hovered || root.current ? Theme.fill : transparent;
+    accessible-role: list-item;
+    accessible-label: root.task.title;
+    accessible-description: root.task.important ? @tr("Important") : "";
+    accessible-item-index: root.index;
+    accessible-item-selectable: true;
+    accessible-item-selected: root.current;
+    accessible-action-default => { root.open(); }
+    Rectangle {
+        x: 0;
+        width: 28px * Theme.scale;
+        accessible-role: checkbox;
+        accessible-label: root.task.title;
+        accessible-checkable: true;
+        accessible-checked: root.task.done;
+        accessible-action-default => { root.toggle(); }
+        Check {
+            width: 15px * Theme.scale;
+            done: root.task.done;
+            has-hover: root.tick-hovered;
+        }
+    }
+    Text {
+        x: 28px * Theme.scale;
+        width: parent.width - self.x - (root.task.important ? 18px : 6px);
+        height: 100%;
+        text: root.task.title;
+        font-family: App.font-for(root.task.title);
+        font-size: 13px * Theme.scale;
+        color: root.task.done ? Theme.muted : Theme.text;
+        vertical-alignment: center;
+        overflow: elide;
+        accessible-role: none;
+    }
+    if root.task.important: ImportantDot {
+        x: parent.width - self.width - 7px;
+        background: root.task.done ? Theme.muted : Theme.accent;
+    }
+    if root.focused: FocusRing { border-radius: 7px; }
+}
+
+/// The tasks of one card. The whole row can be dragged, within the list or out of it.
+export component SlimList inherits Rectangle {
+    in property <[TaskRow]> tasks;
+    /// Index of the chosen task, or -1.
+    in property <int> current: -1;
+    in property <bool> focused;
+    callback open(id: string);
+    /// The pointer wants the menu of a row, at a place in the window.
+    callback menu(row: int, place: Point);
+    callback pressed();
+    /// The dragged task was let go outside this list.
+    callback dropped(id: string);
+
+    property <int> hover-row: strip.has-hover && !strip.dragging ? root.row-at(strip.mouse-y) : -1;
+    property <int> shown-row: root.current;
+    pure function row-at(y: length) -> int {
+        y >= list.content-y && y < list.content-y + root.tasks.length * Theme.slim-height
+            ? floor((y - list.content-y) / Theme.slim-height) : -1
+    }
+    public pure function row-top(row: int) -> length {
+        list.content-y + row * Theme.slim-height
+    }
+    changed shown-row => {
+        if (self.shown-row >= 0) { list.ensure-row-visible(self.shown-row, ScrollBehavior.instant); }
+    }
+
+    clip: true;
+    list := ListView {
+        for task[i] in root.tasks: SlimLine {
+            width: list.width;
+            task: task;
+            index: i;
+            current: i == root.current;
+            focused: i == root.current && root.focused;
+            hovered: i == root.hover-row || (strip.dragging && task.id == strip.id);
+            tick-hovered: i == root.hover-row && strip.mouse-x < 28px * Theme.scale;
+            open => { root.open(task.id); }
+            toggle => { App.toggle(task.id); }
+        }
+    }
+    strip := TouchArea {
+        in-out property <bool> dragging;
+        in-out property <string> id;
+        property <int> from: -1;
+        property <length> down-x;
+        property <length> down-y;
+        property <int> gap: clamp(round((self.mouse-y - list.content-y) / Theme.slim-height), 0, root.tasks.length);
+        mouse-cursor: self.dragging ? MouseCursor.grabbing : root.hover-row >= 0 ? MouseCursor.pointer : MouseCursor.default;
+        function stop() {
+            self.dragging = false;
+            self.from = -1;
+            Drag.active = false;
+        }
+        pure function place() -> Point {
+            { x: self.absolute-position.x + self.mouse-x, y: self.absolute-position.y + self.mouse-y }
+        }
+        moved => {
+            if (self.pressed && self.from >= 0 && !self.dragging
+                && (abs(self.mouse-x - self.down-x) > 4px || abs(self.mouse-y - self.down-y) > 4px)) {
+                self.dragging = true;
+                Drag.start(root.tasks[self.from].title);
+            }
+            if (self.dragging) {
+                Drag.at-home = self.mouse-x >= 0px && self.mouse-x < self.width
+                    && self.mouse-y >= 0px && self.mouse-y < self.height;
+                Drag.follow(self.place());
+            }
+        }
+        pointer-event(event) => {
+            if (event.kind == PointerEventKind.down) {
+                root.pressed();
+                if (event.button == PointerEventButton.left) {
+                    self.from = root.row-at(self.mouse-y);
+                    self.id = self.from >= 0 ? root.tasks[self.from].id : "";
+                    self.down-x = self.mouse-x;
+                    self.down-y = self.mouse-y;
+                }
+            } else if (event.kind == PointerEventKind.cancel) {
+                self.stop();
+            } else if (event.kind == PointerEventKind.up && event.button == PointerEventButton.right) {
+                if (root.row-at(self.mouse-y) >= 0) { root.menu(root.row-at(self.mouse-y), self.place()); }
+            } else if (event.kind == PointerEventKind.up && event.button == PointerEventButton.left) {
+                if (self.dragging) {
+                    if (Drag.at-home) {
+                        App.move(self.id, self.gap > self.from ? self.gap - 1 : self.gap);
+                    } else {
+                        root.dropped(self.id);
+                    }
+                } else if (self.from >= 0 && self.from == root.row-at(self.mouse-y)) {
+                    if (self.mouse-x < 28px * Theme.scale) {
+                        App.toggle(self.id);
+                    } else {
+                        root.open(self.id);
+                    }
+                }
+                self.stop();
+            }
+        }
+    }
+    if strip.dragging && Drag.at-home: Rectangle {
+        x: 6px;
+        y: clamp(list.content-y + strip.gap * Theme.slim-height - 1px, 0px, parent.height - 2px);
+        width: parent.width - 12px;
+        height: 2px;
+        border-radius: 1px;
+        background: Theme.accent;
+    }
+    ScrollBar {
+        x: parent.width - 9px;
+        y: 0;
+        width: 9px;
+        height: 100%;
+        content-y <=> list.content-y;
+        content-height: list.content-height;
+        near: strip.has-hover;
+    }
+}
+
+/// The keyboard of one or more cards of tasks, and the menu of the chosen task.
+export component TaskKeys inherits FocusScope {
+    in property <[TaskRow]> tasks;
+    /// Where the chosen row is, relative to this element, for a menu opened by keyboard.
+    in property <Point> row-place;
+    callback open(id: string);
+    /// The arrows left and right.
+    callback side(by: int);
+    property <bool> ring;
+    /// The mouse brought the keyboard here, which is no reason to choose a row.
+    property <bool> by-mouse;
+    property <bool> popup-open: menu.is-open || calendar.is-open;
+    out property <bool> shows-focus: self.has-focus && root.ring && !root.popup-open;
+    property <TaskRow> menu-task;
+    property <int> menu-row;
+    property <int> menu-rows;
+    property <length> menu-x;
+    property <length> menu-y;
+
+    public function take-focus(with-ring: bool) {
+        root.by-mouse = !with-ring;
+        self.focus();
+        root.by-mouse = false;
+        root.ring = with-ring;
+    }
+    public function choose(row: int) {
+        if (root.tasks.length == 0) { return; }
+        if (App.detail-open && !App.open-detail(root.tasks[clamp(row, 0, root.tasks.length - 1)].id)) { return; }
+        App.current = clamp(row, 0, root.tasks.length - 1);
+        root.ring = true;
+    }
+    public function show-menu(row: int, place: Point) {
+        root.menu-task = root.tasks[row];
+        root.menu-row = row;
+        root.menu-rows = root.tasks.length;
+        root.menu-x = place.x - root.absolute-position.x;
+        root.menu-y = place.y - root.absolute-position.y;
+        menu.show();
+    }
+
+    changed popup-open => { App.popup-open = self.popup-open; }
+    focus-on-click: false;
+    focus-gained(reason) => {
+        root.ring = reason != FocusReason.pointer-click;
+        if (App.current < 0 && !App.detail-open && !root.by-mouse) { root.choose(0); }
+    }
+    key-pressed(event) => {
+        if (event.modifiers.control || event.modifiers.alt || event.modifiers.meta) { return reject; }
+        if (event.text == Key.LeftArrow) { root.ring = true; root.side(-1); return accept; }
+        if (event.text == Key.RightArrow) { root.ring = true; root.side(1); return accept; }
+        if (root.tasks.length == 0) { return reject; }
+        if (event.text == Key.DownArrow) { root.choose(App.current + 1); return accept; }
+        if (event.text == Key.UpArrow) { root.choose(App.current - 1); return accept; }
+        if (event.text == Key.Home) { root.choose(0); return accept; }
+        if (event.text == Key.End) { root.choose(root.tasks.length - 1); return accept; }
+        if (App.current < 0) { return reject; }
+        // Held down, these would go on with the next task.
+        if (event.repeat && (event.text == Key.Space || event.text == Key.Delete)) { return accept; }
+        if (event.text == Key.Space) { App.toggle(root.tasks[App.current].id); return accept; }
+        if (event.text == Key.Return) { root.open(root.tasks[App.current].id); return accept; }
+        if (event.text == Key.Delete) { App.delete(root.tasks[App.current].id); return accept; }
+        if (event.text == Key.Menu || (event.text == Key.F10 && event.modifiers.shift)) {
+            root.show-menu(App.current, {
+                x: root.absolute-position.x + root.row-place.x + 28px * Theme.scale,
+                y: root.absolute-position.y + root.row-place.y + Theme.slim-height,
+            });
+            return accept;
+        }
+        reject
+    }
+    // What the keyboard is on, for a screen reader: the rows are not below this element.
+    accessible-role: AccessibleRole.list;
+    accessible-value: App.current >= 0 && App.current < root.tasks.length ? root.tasks[App.current].title : "";
+
+    menu := TaskMenu {
+        x: root.menu-x;
+        y: root.menu-y;
+        important: root.menu-task.important;
+        can-move-up: root.menu-row > 0;
+        can-move-down: root.menu-row < root.menu-rows - 1;
+        open => { root.open(root.menu-task.id); }
+        toggle-important => { App.toggle-important(root.menu-task.id); }
+        move-to => {
+            App.show-calendar(root.menu-task.id);
+            calendar.show();
+        }
+        move-up => { App.move-by(root.menu-task.id, -1); }
+        move-down => { App.move-by(root.menu-task.id, 1); }
+        delete => { App.delete(root.menu-task.id); }
+    }
+    calendar := CalendarPopup {
+        x: root.menu-x;
+        y: root.menu-y;
+    }
+}

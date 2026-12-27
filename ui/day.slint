@@ -1,214 +1,48 @@
-import { App, TitleIssue } from "app.slint";
-import { FocusRing, Icon, IconButton, Icons, LineField, TextButton } from "components.slint";
-import { DetailPanel } from "detail.slint";
+import { App } from "app.slint";
+import { FocusRing } from "components.slint";
 import { TaskList } from "tasks.slint";
 import { Theme } from "theme.slint";
 
-component AddField inherits Rectangle {
-    out property <bool> has-focus: field.has-focus;
-    callback added(row: int);
-    forward-focus: field;
-    height: 44px * Theme.scale;
-    vertical-stretch: 0;
-    border-radius: Theme.radius;
-    border-width: field.has-focus ? 2px : 1px;
-    border-color: field.has-focus ? Theme.accent : Theme.line;
-    animate border-color { duration: Theme.motion; }
-    // Anywhere in the frame starts typing.
-    TouchArea {
-        mouse-cursor: text;
-        clicked => { field.focus(); }
-    }
-    HorizontalLayout {
-        padding-left: 10px;
-        padding-right: 12px;
-        spacing: 12px;
-        VerticalLayout {
-            alignment: center;
-            Icon {
-                commands: Icons.plus;
-                tint: field.has-focus ? Theme.accent : Theme.muted;
-            }
-        }
-        field := LineField {
-            property <int> new-row;
-            horizontal-stretch: 1;
-            label: @tr("Add task");
-            font-family: App.font-for(self.text);
-            edited => { App.add-issue = TitleIssue.none; }
-            accepted => {
-                self.new-row = App.add(self.text);
-                if (self.new-row >= 0) {
-                    self.text = "";
-                    root.added(self.new-row);
-                }
-            }
-        }
-    }
-}
-
+/// The tasks of one day.
 export component DayView inherits Rectangle {
-    property <bool> wide: self.width >= 640px * Theme.scale;
-    property <length> panel-width: !App.detail-open ? 0px : self.wide ? 320px * Theme.scale : self.width;
-    /// Where messages go: over the end of the list, or over the panel when that covers it.
-    out property <length> message-width: main.width;
-    out property <length> message-bottom: list-area.y + list-area.height - 8px;
-    property <bool> covered: App.detail-open && !self.wide;
-    property <bool> panel-open: App.detail-open;
-    property <string> shown-day: App.day-title;
+    callback open(id: string, by-keyboard: bool);
+    out property <bool> has-focus: list.has-focus;
+    property <string> shown-day: App.title;
 
-    public function focus-add() {
-        if (App.detail-open && !root.wide && !App.close-detail()) { return; }
-        add.focus();
-    }
-    public function focus-list() {
-        if (root.covered) {
-            detail.focus-title();
-        } else {
-            list.take-focus(true);
-        }
-    }
-    public function focus-detail-title() {
-        detail.focus-title();
-    }
-    public function step(by: int) {
-        if (list.has-focus) {
-            list.step(by);
-        } else {
-            list.take-focus(true);
-        }
-    }
-    function open(id: string, by-keyboard: bool) {
-        if (!App.open-detail(id)) { return; }
-        if (by-keyboard || !root.wide) {
-            detail.focus-title();
-        } else {
-            list.take-focus(false);
-        }
-    }
+    public function take-focus(with-ring: bool) { list.take-focus(with-ring); }
+    public function reveal(row: int) { list.reveal(row); }
 
-    changed shown-day => { list.start-over(); }
-    // A field that disappears takes the keyboard with it, shortcuts included. In the settings the
-    // keyboard is somewhere else, and nothing hidden may take it.
-    changed covered => { if (self.visible && self.covered) { detail.focus-title(); } }
-    changed panel-open => {
-        if (self.visible && !self.panel-open && !list.has-focus && !add.has-focus) { list.take-focus(false); }
-    }
+    changed shown-day => { if (self.visible) { list.start-over(); } }
 
-    main := Rectangle {
-        x: 0;
-        width: root.width - (root.wide ? root.panel-width : 0px);
-        visible: root.wide || !App.detail-open;
-        VerticalLayout {
-            padding-top: 26px;
-            padding-bottom: 16px;
-            HorizontalLayout {
-                padding-left: 32px;
-                padding-right: 32px;
-                spacing: 8px;
-                VerticalLayout {
-                    horizontal-stretch: 1;
-                    spacing: 4px;
-                    Text {
-                        text: App.day-title;
-                        color: Theme.text;
-                        font-size: Theme.title-size;
-                        font-weight: 600;
-                        wrap: word-wrap;
-                    }
-                    Text {
-                        // The line keeps its height on an empty day.
-                        text: App.total-count == 0 ? " " : @tr("{0} of {1} done", App.done-count, App.total-count);
-                        color: Theme.muted;
-                        font-size: Theme.small-size;
-                    }
-                }
-                VerticalLayout {
-                    horizontal-stretch: 0;
-                    alignment: start;
-                    HorizontalLayout {
-                        spacing: 4px;
-                        if !App.is-today: TextButton {
-                            label: @tr("Today");
-                            clicked => {
-                                if (self.has-focus) { list.take-focus(true); }
-                                App.go-today();
-                            }
-                        }
-                        IconButton {
-                            label: @tr("Previous day");
-                            icon: Icons.left;
-                            clicked => { App.step-day(-1); }
-                        }
-                        IconButton {
-                            label: @tr("Next day");
-                            icon: Icons.right;
-                            clicked => { App.step-day(1); }
-                        }
-                    }
-                }
+    list := TaskList {
+        panel-shown: App.detail-open;
+        open(id, by-keyboard) => { root.open(id, by-keyboard); }
+    }
+    if App.tasks.length == 0: Rectangle {
+        words := VerticalLayout {
+            alignment: center;
+            padding-left: 32px;
+            padding-right: 32px;
+            spacing: 6px;
+            Text {
+                text: App.unreadable ? @tr("The tasks could not be read")
+                    : App.total-count > 0 ? @tr("Everything is done") : @tr("Nothing planned for this day");
+                color: App.unreadable ? Theme.warning : Theme.text;
+                accessible-live-region: polite;
+                font-size: Theme.heading-size;
+                horizontal-alignment: center;
+                wrap: word-wrap;
             }
-            Rectangle { height: 16px; }
-            list-area := Rectangle {
-                vertical-stretch: 1;
-                list := TaskList {
-                    panel-shown: App.detail-open;
-                    open(id, by-keyboard) => { root.open(id, by-keyboard); }
-                }
-                if App.tasks.length == 0: Rectangle {
-                    words := VerticalLayout {
-                        alignment: center;
-                        padding-left: 32px;
-                        padding-right: 32px;
-                        spacing: 6px;
-                        Text {
-                            text: App.day-unreadable ? @tr("The tasks could not be read")
-                                : App.total-count > 0 ? @tr("Everything is done") : @tr("Nothing planned for this day");
-                            color: App.day-unreadable ? Theme.warning : Theme.text;
-                            accessible-live-region: polite;
-                            font-size: Theme.heading-size;
-                            horizontal-alignment: center;
-                            wrap: word-wrap;
-                        }
-                        if !App.day-unreadable: Text {
-                            text: @tr("Press {} to add a task", "Ctrl+N");
-                            color: Theme.muted;
-                            horizontal-alignment: center;
-                            wrap: word-wrap;
-                        }
-                    }
-                    if list.shows-focus: FocusRing {
-                        width: min(words.preferred-width, parent.width - 32px);
-                        height: words.preferred-height + 32px;
-                    }
-                }
-            }
-            Rectangle { height: 8px; }
-            HorizontalLayout {
-                padding-left: 32px;
-                padding-right: 32px;
-                VerticalLayout {
-                    spacing: 6px;
-                    if App.add-issue == TitleIssue.too-long: Text {
-                        text: @tr("Titles can have at most {} characters", 200);
-                        color: Theme.warning;
-                        font-size: Theme.small-size;
-                        wrap: word-wrap;
-                        accessible-live-region: polite;
-                    }
-                    add := AddField { added(row) => { list.reveal(row); } }
-                }
+            if !App.unreadable: Text {
+                text: @tr("Press {} to add a task", "Ctrl+N");
+                color: Theme.muted;
+                horizontal-alignment: center;
+                wrap: word-wrap;
             }
         }
-    }
-
-    detail := DetailPanel {
-        x: root.width - self.width;
-        width: root.panel-width;
-        visible: App.detail-open;
-        full: !root.wide;
-        closed => {
-            if (App.close-detail()) { list.take-focus(true); }
+        if list.shows-focus: FocusRing {
+            width: min(words.preferred-width, parent.width - 32px);
+            height: words.preferred-height + 32px;
         }
     }
 }

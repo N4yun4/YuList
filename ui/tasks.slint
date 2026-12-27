@@ -2,6 +2,7 @@ import { App, TaskRow } from "app.slint";
 import {
     Check, FocusRing, Icon, IconButton, Icons, ImportantDot, ListView, ScrollBar
 } from "components.slint";
+import { CalendarPopup } from "calendar.slint";
 import { TaskMenu } from "menu.slint";
 import { Theme } from "theme.slint";
 
@@ -37,7 +38,7 @@ component TaskLine inherits Rectangle {
         x: 32px;
         width: parent.width - 64px;
         border-radius: Theme.radius;
-        background: root.hovered || root.current || root.dragged ? Theme.surface : transparent;
+        background: root.current || root.dragged ? Theme.card-over : root.hovered ? Theme.fill : transparent;
         animate background { duration: Theme.motion; }
         touch := TouchArea {
             clicked => { root.open(); }
@@ -76,6 +77,12 @@ component TaskLine inherits Rectangle {
                     overflow: elide;
                     accessible-role: none;
                 }
+                if root.task.origin != "": Text {
+                    text: @tr("Target of {}", root.task.origin);
+                    color: Theme.muted;
+                    font-size: Theme.small-size;
+                    vertical-alignment: center;
+                }
                 if root.task.important: Rectangle {
                     width: 18px * Theme.scale;
                     ImportantDot { background: root.task.done ? Theme.muted : Theme.accent; }
@@ -104,6 +111,8 @@ export component TaskList inherits FocusScope {
 
     property <bool> ring;
     out property <bool> shows-focus: self.has-focus && root.ring;
+    property <bool> popup-open: menu.is-open || calendar.is-open;
+    changed popup-open => { App.popup-open = self.popup-open; }
     /// The task whose menu is open, as it was then: the list may change meanwhile.
     property <TaskRow> menu-task;
     property <int> menu-index;
@@ -159,7 +168,7 @@ export component TaskList inherits FocusScope {
 
     focus-on-click: false;
     accessible-role: AccessibleRole.list;
-    accessible-label: App.day-title;
+    accessible-label: App.title;
     accessible-item-count: App.tasks.length;
     accessible-delegate-focus: App.current;
 
@@ -222,9 +231,9 @@ export component TaskList inherits FocusScope {
                 width: list.width;
                 task: task;
                 index: i;
-                current: menu.is-open ? task.id == root.menu-task.id
+                current: root.popup-open ? task.id == root.menu-task.id
                     : i == App.current && (root.has-focus || root.panel-shown);
-                focused: i == App.current && root.shows-focus && !menu.is-open;
+                focused: i == App.current && root.shows-focus && !root.popup-open;
                 grip-hover: i == root.strip-row && !strip.dragging;
                 dragged: strip.dragging && task.id == strip.drag-id;
                 open => { root.open(task.id, false); }
@@ -317,6 +326,11 @@ export component TaskList inherits FocusScope {
                 root.follow-menu();
                 App.toggle-important(root.menu-task.id);
             }
+            move-to => {
+                root.follow-menu();
+                App.show-calendar(root.menu-task.id);
+                calendar.show();
+            }
             move-up => {
                 root.follow-menu();
                 App.move-by(root.menu-task.id, -1);
@@ -329,6 +343,10 @@ export component TaskList inherits FocusScope {
                 root.follow-menu();
                 App.delete(root.menu-task.id);
             }
+        }
+        calendar := CalendarPopup {
+            x: root.menu-ends ? root.menu-x - self.width : root.menu-x;
+            y: root.menu-y;
         }
     }
 }

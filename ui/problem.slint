@@ -6,6 +6,7 @@ import { Theme } from "theme.slint";
 export component ProblemScreen inherits Rectangle {
     property <bool> can-start-over: App.problem == StartProblem.damaged || App.problem == StartProblem.missing;
     background: Theme.bg;
+    @children
     VerticalLayout {
         alignment: center;
         HorizontalLayout {

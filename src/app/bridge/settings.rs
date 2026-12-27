@@ -6,7 +6,7 @@ use super::{Bridge, Choices, Notice, Prefs, Question, Section, Setting, View, no
 use crate::app::locale::{self, LANGS};
 use crate::platform::autostart;
 use crate::store::{
-    Accent, Density, FirstDay, Motion, NewTaskPosition, Settings, TextSize, ThemeChoice,
+    Accent, Density, FirstDay, Motion, NewTaskPosition, Page, Settings, TextSize, ThemeChoice,
 };
 
 // The options in the order the screen shows them.
@@ -16,6 +16,7 @@ const FIRST_DAYS: [FirstDay; 4] = [
     FirstDay::Sunday,
     FirstDay::Saturday,
 ];
+const PAGES: [Page; 4] = [Page::Home, Page::Day, Page::Week, Page::Month];
 const THEMES: [ThemeChoice; 3] = [ThemeChoice::System, ThemeChoice::Light, ThemeChoice::Dark];
 const ACCENTS: [Accent; 6] = [
     Accent::Green,
@@ -97,6 +98,7 @@ impl Bridge {
                 language,
                 first_day: index_of(&FIRST_DAYS, &settings.first_day),
                 day_start: settings.day_start_hour.into(),
+                first_page: index_of(&PAGES, &settings.first_page),
                 autostart: settings.autostart,
                 always_on_top: settings.always_on_top,
                 theme: index_of(&THEMES, &settings.theme),
@@ -124,6 +126,7 @@ impl Bridge {
             Setting::DayStart => {
                 new.day_start_hour = option.clamp(0, LAST_HOUR.into()) as i8;
             }
+            Setting::FirstPage => pick(&PAGES, option, &mut new.first_page),
             Setting::Autostart => new.autostart = on,
             Setting::AlwaysOnTop => new.always_on_top = on,
             Setting::Theme => pick(&THEMES, option, &mut new.theme),

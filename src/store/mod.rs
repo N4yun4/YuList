@@ -8,7 +8,7 @@ mod transfer;
 
 pub use db::{Change, Store, StoreError};
 pub use settings::{
-    Accent, Density, FirstDay, Motion, NewTaskPosition, Settings, TextSize, ThemeChoice,
+    Accent, Density, FirstDay, Motion, NewTaskPosition, Page, Settings, TextSize, ThemeChoice,
     WindowPlace,
 };
 pub use transfer::{

@@ -5,9 +5,10 @@ use windows_sys::Win32::Foundation::SYSTEMTIME;
 use windows_sys::Win32::Globalization::{
     DATE_LONGDATE, DATE_SHORTDATE, DATE_YEARMONTH, GetDateFormatEx, GetLocaleInfoEx,
     GetTimeFormatEx, GetUserPreferredUILanguages, LOCALE_NOUSEROVERRIDE, LOCALE_SABBREVDAYNAME1,
-    MUI_LANGUAGE_NAME, TIME_NOSECONDS,
+    LOCALE_SDAYNAME1, LOCALE_SMONTHDAY, MUI_LANGUAGE_NAME, TIME_NOSECONDS,
 };
 
+use crate::domain::Period;
 use crate::platform::wide;
 
 pub struct Lang {
@@ -90,9 +91,44 @@ pub fn month_title(lang: &Lang, date: Date) -> String {
     format_date(lang, date, DATE_YEARMONTH)
 }
 
+/// The first and the last day of a week, like `28 Desember – 3 Januari`.
+pub fn days_title(lang: &Lang, first: Date, last: Date) -> String {
+    let [first, last] = [first, last].map(|date| month_day(lang, date));
+    format!("{first} – {last}")
+}
+
+/// The name of a day, week or month. A week says its year only if that is not the current one.
+pub fn period_title(lang: &Lang, period: Period, first_day: Weekday, today: Date) -> String {
+    match period {
+        Period::Day(date) => day_title(lang, date),
+        Period::Week(monday) => {
+            let days = Period::days_of_week(monday, first_day);
+            let title = days_title(lang, days[0], days[6]);
+            match days.iter().any(|day| day.year() == today.year()) {
+                true => title,
+                false => format!("{title}, {}", days[6].year()),
+            }
+        }
+        Period::Month { year, month } => month_title(lang, Date::constant(year, month, 1)),
+    }
+}
+
+/// Like `28 Desember`.
+fn month_day(lang: &Lang, date: Date) -> String {
+    // The flag for this pattern is refused by GetDateFormatEx, but not the pattern itself.
+    let pattern = locale_info(lang, LOCALE_SMONTHDAY);
+    format_with(lang, date, 0, Some(&pattern))
+}
+
 /// Formats with one of the locale's own patterns, ignoring the user's regional
 /// overrides. Dates Windows cannot handle (before 1601) come out as ISO 8601.
 fn format_date(lang: &Lang, date: Date, pattern: u32) -> String {
+    format_with(lang, date, pattern | LOCALE_NOUSEROVERRIDE, None)
+}
+
+/// `pattern` is used instead of the one that `flags` name.
+fn format_with(lang: &Lang, date: Date, flags: u32, pattern: Option<&str>) -> String {
+    let pattern = pattern.map(wide);
     let locale = wide(lang.windows);
     let time = SYSTEMTIME {
         wYear: date.year() as u16,
@@ -101,14 +137,16 @@ fn format_date(lang: &Lang, date: Date, pattern: u32) -> String {
         ..Default::default()
     };
     let mut buffer = [0u16; 128];
-    // SAFETY: `locale` is NUL-terminated and the length matches `buffer`; a null
+    // SAFETY: `locale` and `pattern` are NUL-terminated and the length matches `buffer`; a null
     // format selects the pattern named by the flags.
     let written = unsafe {
         GetDateFormatEx(
             locale.as_ptr(),
-            pattern | LOCALE_NOUSEROVERRIDE,
+            flags,
             &time,
-            std::ptr::null(),
+            pattern
+                .as_ref()
+                .map_or(std::ptr::null(), |pattern| pattern.as_ptr()),
             buffer.as_mut_ptr(),
             buffer.len() as i32,
             std::ptr::null(),
@@ -145,10 +183,22 @@ pub fn time_of_day(lang: &Lang, time: Time) -> String {
     from_windows(&buffer, written).unwrap_or_else(|| time.to_string())
 }
 
+pub fn weekday(lang: &Lang, day: Weekday) -> String {
+    name_of_weekday(lang, day, LOCALE_SDAYNAME1)
+}
+
 pub fn weekday_short(lang: &Lang, day: Weekday) -> String {
+    name_of_weekday(lang, day, LOCALE_SABBREVDAYNAME1)
+}
+
+/// `monday` is the kind of name for Monday.
+fn name_of_weekday(lang: &Lang, day: Weekday, monday: u32) -> String {
+    // The seven names are consecutive, starting with Monday.
+    locale_info(lang, monday + day.to_monday_zero_offset() as u32)
+}
+
+fn locale_info(lang: &Lang, kind: u32) -> String {
     let locale = wide(lang.windows);
-    // The seven abbreviated names are consecutive, starting with Monday.
-    let kind = LOCALE_SABBREVDAYNAME1 + day.to_monday_zero_offset() as u32;
     let mut buffer = [0u16; 80];
     // SAFETY: `locale` is NUL-terminated and the length matches `buffer`.
     let written = unsafe {
