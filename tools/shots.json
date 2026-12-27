@@ -1,0 +1,54 @@
+{
+  "tasks": {
+    "normal": [
+      { "title": "Send the lab report", "note": "Sign the last page first.\nThe office closes at 16:00.", "important": true },
+      { "title": "Buy drinking water", "done": true },
+      { "title": "Call the landlord about the leaking tap", "important": true },
+      { "title": "Review chapter four before Wednesday's quiz, and write down everything that is still unclear so that it can be asked in class" },
+      { "title": "洗濯物を取り込む" },
+      { "title": "买火车票和准备行李" },
+      { "title": "우체국 가기" },
+      { "title": "Pay the internet bill", "done": true }
+    ],
+    "id": [
+      { "title": "Kumpulkan laporan praktikum", "note": "Halaman terakhir ditandatangani dulu.\nTata usaha tutup pukul 16.00.", "important": true },
+      { "title": "Beli air galon", "done": true },
+      { "title": "Telepon ibu kos soal keran bocor", "important": true },
+      { "title": "Baca bab empat sebelum kuis hari Rabu, lalu catat semua yang belum jelas supaya bisa ditanyakan di kelas" },
+      { "title": "洗濯物を取り込む" },
+      { "title": "买火车票和准备行李" },
+      { "title": "Ambil jaket di penatu" },
+      { "title": "Bayar internet", "done": true }
+    ]
+  },
+  "shots": [
+    { "name": "day-en-light-960", "tasks": "normal", "size": [960, 640], "settings": { "language": "en", "theme": "Light" } },
+    { "name": "day-en-dark-960", "tasks": "normal", "size": [960, 640], "settings": { "language": "en", "theme": "Dark" } },
+    { "name": "day-id-light-960", "tasks": "id", "size": [960, 640], "settings": { "language": "id", "theme": "Light" } },
+    { "name": "day-id-dark-960", "tasks": "id", "size": [960, 640], "settings": { "language": "id", "theme": "Dark" } },
+    { "name": "day-en-light-720", "tasks": "normal", "size": [720, 480], "settings": { "language": "en", "theme": "Light" } },
+    { "name": "day-en-dark-720", "tasks": "normal", "size": [720, 480], "settings": { "language": "en", "theme": "Dark" } },
+    { "name": "day-id-light-720", "tasks": "id", "size": [720, 480], "settings": { "language": "id", "theme": "Light" } },
+    { "name": "day-id-dark-720", "tasks": "id", "size": [720, 480], "settings": { "language": "id", "theme": "Dark" } },
+
+    { "name": "empty", "size": [960, 640], "settings": { "language": "en", "theme": "Light" } },
+    { "name": "empty-id-720", "size": [720, 480], "settings": { "language": "id", "theme": "Dark" } },
+    { "name": "title-too-long", "tasks": "normal", "size": [960, 640], "settings": { "language": "en", "theme": "Light" }, "steps": ["click 500 590", "fill 201", "key Return"] },
+    { "name": "detail-960", "tasks": "normal", "size": [960, 640], "settings": { "language": "en", "theme": "Light" }, "steps": ["click 400 125"] },
+    { "name": "detail-dark-960", "tasks": "id", "size": [960, 640], "settings": { "language": "id", "theme": "Dark" }, "steps": ["key Down", "key Down", "key Down", "key Down", "key Return"] },
+    { "name": "detail-720", "tasks": "normal", "size": [720, 480], "settings": { "language": "en", "theme": "Light" }, "steps": ["key Down", "key Return"] },
+    { "name": "calendar-960", "tasks": "normal", "size": [960, 640], "settings": { "language": "en", "theme": "Light" }, "steps": ["key Down", "key Return", "key Tab", "key Return", "key Down"] },
+    { "name": "calendar-720", "tasks": "id", "size": [720, 480], "settings": { "language": "id", "theme": "Dark" }, "steps": ["key Down", "key Return", "key Tab", "key Return", "key Right"] },
+    { "name": "menu", "tasks": "normal", "size": [960, 640], "settings": { "language": "en", "theme": "Light" }, "steps": ["key Down", "key Down", "key Apps", "key Down"] },
+    { "name": "menu-last", "tasks": "id", "size": [720, 480], "settings": { "language": "id", "theme": "Dark" }, "steps": ["key Down", "key End", "key Apps"] },
+    { "name": "other-day", "tasks": "id", "size": [720, 480], "settings": { "language": "id", "theme": "Light" }, "steps": ["click 672 42"] },
+    { "name": "detail-title-too-long", "tasks": "normal", "size": [720, 480], "settings": { "language": "en", "theme": "Dark" }, "steps": ["key Down", "key Return", "key End", "fill 201"] },
+    { "name": "deleted", "tasks": "normal", "size": [960, 640], "settings": { "language": "en", "theme": "Light" }, "steps": ["key Down", "key Delete"] },
+    { "name": "drag", "tasks": "normal", "size": [960, 640], "settings": { "language": "en", "theme": "Light" }, "steps": ["move 204 125", "press 204 125", "move 210 180", "move 212 250", "wait 300"] },
+    { "name": "large-text", "tasks": "id", "size": [720, 480], "settings": { "language": "id", "theme": "Light", "text_size": "Large", "accent": "Blue" } },
+    { "name": "small-compact", "tasks": "normal", "size": [960, 640], "settings": { "language": "en", "theme": "Dark", "text_size": "Small", "density": "Compact", "accent": "Purple" } },
+    { "name": "recovery-light", "tasks": "normal", "damaged": true, "size": [960, 640], "settings": {} },
+    { "name": "recovery-no-backup", "damaged": true, "size": [720, 480], "settings": {} },
+    { "name": "thousand", "more": 1000, "size": [960, 640], "settings": { "language": "en", "theme": "Light" }, "steps": ["key Down", "key End"] }
+  ]
+}
