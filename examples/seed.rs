@@ -3,7 +3,7 @@
 
 use std::path::Path;
 
-use jiff::{Timestamp, ZonedDateTime};
+use jiff::{SignedDuration, Timestamp, ToSpan, ZonedDateTime};
 use serde::Deserialize;
 use yulist::app::AppState;
 use yulist::store::{self, Settings, Store};
@@ -17,6 +17,8 @@ struct Seed {
     more: usize,
     /// Leaves a backup and a damaged task file.
     damaged: bool,
+    /// Backups of the last days, and one each from before an import and a deletion.
+    backups: bool,
 }
 
 #[derive(Default, Deserialize)]
@@ -54,6 +56,18 @@ fn main() {
         if task.done {
             app.toggle(id, Timestamp::now()).unwrap();
         }
+    }
+    if seed.backups {
+        for age in 0..7 {
+            let day = today.checked_sub(age.days()).unwrap();
+            store::daily_backup(app.store(), folder, day).unwrap();
+        }
+        let file = folder.join("tasks.json");
+        store::export(app.store(), &file).unwrap();
+        let hours = |hours| Timestamp::now() - SignedDuration::from_hours(hours);
+        store::import(app.store(), &file, folder, hours(30)).unwrap();
+        store::wipe(app.store(), folder, hours(1)).unwrap();
+        store::import(app.store(), &file, folder, hours(0)).unwrap();
     }
     if seed.damaged {
         store::daily_backup(app.store(), folder, today).unwrap();

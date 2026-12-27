@@ -1,5 +1,5 @@
 # Takes screenshots of the real app on temporary data and saves them to target/shots.
-#   tools/build.ps1 build --release --bin yulist --example seed
+#   tools/build.ps1 build --release --bin yulist --examples
 #   tools/shots.ps1 [-List tools/shots.json] [-Only 'day-*']
 # A step is one of: click x y | move x y | press x y | release x y | key <name> | text <text>
 # | fill <count> | wait <ms>. Places are in unscaled pixels inside the window. Input is posted
@@ -30,6 +30,7 @@ public static class Win {
 
 $root = Split-Path $PSScriptRoot
 $app = Join-Path $root 'target\release\yulist.exe'
+$themed = Join-Path $root 'target\release\examples\themed.exe'
 $seeder = Join-Path $root 'target\release\examples\seed.exe'
 $out = Join-Path $root 'target\shots'
 New-Item -ItemType Directory -Force $out | Out-Null
@@ -80,14 +81,16 @@ foreach ($shot in $plan.shots | Where-Object name -like $Only) {
     $folder = Join-Path ([IO.Path]::GetTempPath()) "yulist-shot-$([guid]::NewGuid())"
     $seed = "$folder.json"
     $tasks = @(if ($shot.tasks) { $plan.tasks.($shot.tasks) })
-    $content = @{ settings = $shot.settings; tasks = $tasks; more = [int]$shot.more; damaged = [bool]$shot.damaged }
+    $content = @{ settings = $shot.settings; tasks = $tasks; more = [int]$shot.more; damaged = [bool]$shot.damaged; backups = [bool]$shot.backups }
     [IO.File]::WriteAllText($seed, (ConvertTo-Json $content -Depth 8))
     & $seeder $folder $seed
     if ($LASTEXITCODE) { throw "seeding $($shot.name) failed" }
 
     $script:pressed = $false
     $clock = [Diagnostics.Stopwatch]::StartNew()
-    $process = Start-Process $app -PassThru -ArgumentList '--data', "`"$folder`""
+    # "force" shows a theme whatever the settings and Windows say.
+    $process = if ($shot.force) { Start-Process $themed -PassThru -ArgumentList $shot.force, "`"$folder`"" }
+        else { Start-Process $app -PassThru -ArgumentList '--data', "`"$folder`"" }
     try {
         # winit opens a window of its own first, which has no title.
         while (-not $process.HasExited -and -not $process.MainWindowTitle) {
