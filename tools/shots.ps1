@@ -81,15 +81,15 @@ foreach ($shot in $plan.shots | Where-Object name -like $Only) {
     $folder = Join-Path ([IO.Path]::GetTempPath()) "yulist-shot-$([guid]::NewGuid())"
     $seed = "$folder.json"
     $tasks = @(if ($shot.tasks) { $plan.tasks.($shot.tasks) })
-    $content = @{ settings = $shot.settings; tasks = $tasks; more = [int]$shot.more; damaged = [bool]$shot.damaged; backups = [bool]$shot.backups }
+    $content = @{ settings = $shot.settings; tasks = $tasks; more = [int]$shot.more; damaged = [bool]$shot.damaged; missing = [bool]$shot.missing; backups = [bool]$shot.backups }
     [IO.File]::WriteAllText($seed, (ConvertTo-Json $content -Depth 8))
     & $seeder $folder $seed
     if ($LASTEXITCODE) { throw "seeding $($shot.name) failed" }
 
     $script:pressed = $false
     $clock = [Diagnostics.Stopwatch]::StartNew()
-    # "force" shows a theme whatever the settings and Windows say.
-    $process = if ($shot.force) { Start-Process $themed -PassThru -ArgumentList $shot.force, "`"$folder`"" }
+    # "force" shows a theme, and "language" a language, whatever the settings and Windows say.
+    $process = if ($shot.force) { Start-Process $themed -PassThru -ArgumentList (@($shot.force, "`"$folder`"", $shot.language) -ne $null) }
         else { Start-Process $app -PassThru -ArgumentList '--data', "`"$folder`"" }
     try {
         # winit opens a window of its own first, which has no title.

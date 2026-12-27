@@ -17,6 +17,8 @@ struct Seed {
     more: usize,
     /// Leaves a backup and a damaged task file.
     damaged: bool,
+    /// Leaves a backup and no task file.
+    missing: bool,
     /// Backups of the last days, and one each from before an import and a deletion.
     backups: bool,
 }
@@ -58,20 +60,27 @@ fn main() {
         }
     }
     if seed.backups {
-        for age in 0..7 {
-            let day = today.checked_sub(age.days()).unwrap();
-            store::daily_backup(app.store(), folder, day).unwrap();
-        }
         let file = folder.join("tasks.json");
         store::export(&file, &app.store().all().unwrap()).unwrap();
         let hours = |hours| Timestamp::now() - SignedDuration::from_hours(hours);
+        let daily = |age: i64| {
+            let day = today.checked_sub(age.days()).unwrap();
+            store::daily_backup(app.store(), folder, day).unwrap();
+        };
+        // In the order they would be made: the list goes by when a file was written.
+        (1..7).rev().for_each(daily);
         store::import(app.store(), &file, folder, hours(30)).unwrap();
+        daily(0);
         store::wipe(app.store(), folder, hours(1)).unwrap();
         store::import(app.store(), &file, folder, hours(0)).unwrap();
     }
-    if seed.damaged {
+    if seed.damaged || seed.missing {
         store::daily_backup(app.store(), folder, today).unwrap();
         drop(app);
-        std::fs::write(folder.join("yulist.redb"), "damaged").unwrap();
+        let file = folder.join("yulist.redb");
+        match seed.missing {
+            true => std::fs::remove_file(file).unwrap(),
+            false => std::fs::write(file, "damaged").unwrap(),
+        }
     }
 }

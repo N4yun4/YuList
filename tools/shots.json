@@ -52,6 +52,9 @@
     { "name": "small-compact", "tasks": "normal", "size": [960, 640], "settings": { "language": "en", "theme": "Dark", "text_size": "Small", "density": "Compact", "accent": "Purple" } },
     { "name": "recovery-light", "tasks": "normal", "damaged": true, "force": "light", "size": [960, 640], "settings": {} },
     { "name": "recovery-dark", "tasks": "normal", "damaged": true, "force": "dark", "size": [960, 640], "settings": {} },
+    { "name": "recovery-missing-en-light", "tasks": "normal", "missing": true, "force": "light", "language": "en", "size": [960, 640], "settings": {} },
+    { "name": "recovery-missing-id-light", "tasks": "id", "missing": true, "force": "light", "language": "id", "size": [960, 640], "settings": {} },
+    { "name": "recovery-missing-id-dark-720", "tasks": "id", "missing": true, "force": "dark", "language": "id", "size": [720, 480], "settings": {} },
     { "name": "recovery-no-backup", "damaged": true, "force": "dark", "size": [720, 480], "settings": {} },
     { "name": "thousand", "more": 1000, "size": [960, 640], "settings": { "language": "en", "theme": "Light" }, "steps": ["key Down", "key End"] },
 
