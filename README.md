@@ -76,16 +76,17 @@ and, if you no longer want your tasks, that folder.
 
 ## Size and speed
 
-Measured three times with `tools/measure.ps1` on 27 December 2026: AMD Ryzen 5 8645HS, Windows
-11 (build 26300), display scale 100%, 1,000 tasks on one day, window of 960 x 640, built with the
+Measured three times with `tools/measure.ps1` on 28 December 2026: AMD Ryzen 5 8645HS, Windows
+11 (build 26300), display scale 100%, 1,000 tasks on one day, window of 1120 x 720, built with the
 GNU toolchain. A released exe is built with MSVC, so its numbers can differ somewhat.
 
 | | Measured | Target |
 |---|---|---|
-| Exe size | 15.2 MB | 20 MB or less |
-| Start to first frame, median of 10 | 82 to 108 ms | 500 ms or less |
-| First start right after building | 787 ms | 500 ms or less |
-| Private memory, 35 s after start | 6 to 7 MB | 40 MB or less |
+| Exe size | 16.6 MB | 20 MB or less |
+| Start to first frame, median of 10 | 114 to 137 ms | 500 ms or less |
+| First start right after building (two builds) | 553 and 757 ms | 500 ms or less |
+| Private memory, 35 s after start | 7.6 to 7.7 MB | 40 MB or less |
+| Showing another page, with 10,000 tasks | 14 to 21 ms | 50 ms or less |
 | CPU while idle | 0.00% of one core | below 0.5% |
 | Network connections | 0 | 0 |
 

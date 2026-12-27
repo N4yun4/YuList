@@ -81,16 +81,17 @@ exe-nya dan, kalau tugasmu sudah tidak diperlukan, folder tadi.
 
 ## Ukuran dan kecepatan
 
-Diukur tiga kali dengan `tools/measure.ps1` pada 27 Desember 2026: AMD Ryzen 5 8645HS, Windows
-11 (build 26300), skala layar 100%, 1.000 tugas pada satu tanggal, jendela 960 x 640, dibangun
+Diukur tiga kali dengan `tools/measure.ps1` pada 28 Desember 2026: AMD Ryzen 5 8645HS, Windows
+11 (build 26300), skala layar 100%, 1.000 tugas pada satu tanggal, jendela 1120 x 720, dibangun
 dengan toolchain GNU. Exe rilis dibangun dengan MSVC, jadi angkanya bisa sedikit berbeda.
 
 | | Hasil ukur | Target |
 |---|---|---|
-| Ukuran exe | 15,2 MB | paling besar 20 MB |
-| Dari dibuka sampai gambar pertama, median 10 kali | 82 sampai 108 ms | paling lama 500 ms |
-| Buka pertama kali setelah dibangun | 787 ms | paling lama 500 ms |
-| Memori pribadi, 35 detik setelah dibuka | 6 sampai 7 MB | paling besar 40 MB |
+| Ukuran exe | 16,6 MB | paling besar 20 MB |
+| Dari dibuka sampai gambar pertama, median 10 kali | 114 sampai 137 ms | paling lama 500 ms |
+| Buka pertama kali setelah dibangun (dua build) | 553 dan 757 ms | paling lama 500 ms |
+| Memori pribadi, 35 detik setelah dibuka | 7,6 sampai 7,7 MB | paling besar 40 MB |
+| Pindah halaman, dengan 10.000 tugas | 14 sampai 21 ms | paling lama 50 ms |
 | CPU saat diam | 0,00% satu core | di bawah 0,5% |
 | Koneksi jaringan | 0 | 0 |
 
