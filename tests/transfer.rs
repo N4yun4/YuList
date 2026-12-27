@@ -7,8 +7,8 @@ use serde_json::{Value, json};
 use tempfile::TempDir;
 use yulist::domain::{Period, Task};
 use yulist::store::{
-    Accent, Change, ImportError, Settings, Store, backups, check, daily_backup, export, import,
-    put_back, set_aside_corrupt, wipe,
+    Accent, BackupKind, Change, ImportError, Settings, Store, backups, check, daily_backup, export,
+    import, put_back, set_aside_corrupt, wipe,
 };
 
 fn now() -> Timestamp {
@@ -337,6 +337,34 @@ fn safety_backups_never_overwrite_each_other() {
     let mut counts: Vec<usize> = backups(dir.path()).iter().map(|b| b.tasks).collect();
     counts.sort();
     assert_eq!(counts, [0, 2]);
+}
+
+#[test]
+fn backups_say_why_and_when_they_were_made() {
+    let (dir, store) = filled();
+    let (day, time) = {
+        let made = jiff::tz::TimeZone::system().to_datetime(now());
+        (made.date(), made.time())
+    };
+    daily_backup(&store, dir.path(), day).unwrap();
+    let path = write(dir.path(), &document(|_| {}));
+    import(&store, &path, dir.path(), now()).unwrap();
+    let later = now() + jiff::SignedDuration::from_secs(1);
+    wipe(&store, dir.path(), later).unwrap();
+
+    let found: Vec<_> = backups(dir.path())
+        .into_iter()
+        .map(|b| (b.kind, b.time))
+        .collect();
+    let second = time.wrapping_add(jiff::SignedDuration::from_secs(1));
+    assert_eq!(
+        found,
+        [
+            (BackupKind::BeforeWipe, Some(second)),
+            (BackupKind::BeforeImport, Some(time)),
+            (BackupKind::Daily, None),
+        ]
+    );
 }
 
 #[test]

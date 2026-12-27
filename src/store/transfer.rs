@@ -6,7 +6,7 @@ use std::io::{BufReader, ErrorKind, Write};
 use std::path::{Path, PathBuf};
 
 use jiff::Timestamp;
-use jiff::civil::{Date, Weekday};
+use jiff::civil::{Date, Time, Weekday};
 use jiff::tz::TimeZone;
 use serde::de::IgnoredAny;
 use serde::{Deserialize, Serialize};
@@ -42,10 +42,21 @@ impl From<StoreError> for ImportError {
     }
 }
 
+/// What made the app write a backup.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BackupKind {
+    Daily,
+    BeforeImport,
+    BeforeWipe,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Backup {
     pub path: PathBuf,
+    pub kind: BackupKind,
     pub date: Date,
+    /// Unknown for a daily one.
+    pub time: Option<Time>,
     pub tasks: usize,
 }
 
@@ -104,9 +115,15 @@ pub fn backups(dir: &Path) -> Vec<Backup> {
     let mut found: Vec<(Option<i64>, Backup)> = entries
         .filter_map(|entry| {
             let path = entry.ok()?.path();
-            let (date, made_at) = dated(&path)?;
-            let tasks = count_tasks(&path)?;
-            Some((made_at, Backup { path, date, tasks }))
+            let (kind, date, made) = dated(&path)?;
+            let backup = Backup {
+                kind,
+                date,
+                time: made.map(|(_, time)| time),
+                tasks: count_tasks(&path)?,
+                path,
+            };
+            Some((made.map(|(millis, _)| millis), backup))
         })
         .collect();
     found.sort_by_key(|(made_at, backup)| std::cmp::Reverse((backup.date, *made_at)));
@@ -272,20 +289,23 @@ fn daily_date(name: &str) -> Option<Date> {
     (date.len() == 10).then(|| date.parse().ok())?
 }
 
-/// The date of a backup and, unless it is a daily one, the millisecond it was made.
-fn dated(path: &Path) -> Option<(Date, Option<i64>)> {
+/// The millisecond in the name of a backup, and the time of day that was.
+type Made = (i64, Time);
+
+/// Why and on which date a backup was made, and when exactly unless it is a daily one.
+fn dated(path: &Path) -> Option<(BackupKind, Date, Option<Made>)> {
     let name = path.file_name()?.to_str()?;
     if let Some(date) = daily_date(name) {
-        return Some((date, None));
+        return Some((BackupKind::Daily, date, None));
     }
-    let millis: i64 = name
-        .strip_prefix(BEFORE_IMPORT)
-        .or_else(|| name.strip_prefix(BEFORE_WIPE))?
-        .strip_suffix(".json")?
-        .parse()
-        .ok()?;
+    let (kind, rest) = match name.strip_prefix(BEFORE_IMPORT) {
+        Some(rest) => (BackupKind::BeforeImport, rest),
+        None => (BackupKind::BeforeWipe, name.strip_prefix(BEFORE_WIPE)?),
+    };
+    let millis: i64 = rest.strip_suffix(".json")?.parse().ok()?;
     let made = Timestamp::from_millisecond(millis).ok()?;
-    Some((TimeZone::system().to_datetime(made).date(), Some(millis)))
+    let made = TimeZone::system().to_datetime(made);
+    Some((kind, made.date(), Some((millis, made.time()))))
 }
 
 /// Counts without keeping the tasks in memory.

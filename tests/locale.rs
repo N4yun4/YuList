@@ -1,6 +1,6 @@
 use jiff::civil::{Weekday, date};
 use yulist::app::locale::{
-    LANGS, day_title, font_for, month_title, pick, short_date, ui_font, weekday_short,
+    LANGS, day_title, font_for, hour_of_day, month_title, pick, short_date, ui_font, weekday_short,
     windows_languages,
 };
 
@@ -33,6 +33,15 @@ fn dates_follow_the_app_language() {
     assert_eq!(month_title(en, day), "December 2026");
     assert_eq!(weekday_short(id, Weekday::Monday), "Sen");
     assert_eq!(weekday_short(en, Weekday::Sunday), "Sun");
+}
+
+#[test]
+fn hours_are_written_the_way_of_the_language() {
+    let (en, id) = (&LANGS[0], &LANGS[1]);
+    assert_eq!(hour_of_day(id, 0), "00.00");
+    assert_eq!(hour_of_day(id, 6), "06.00");
+    assert!(hour_of_day(en, 0).starts_with("12:00"));
+    assert!(hour_of_day(en, 6).starts_with("6:00"));
 }
 
 #[test]

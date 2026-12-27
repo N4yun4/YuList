@@ -1,10 +1,11 @@
 //! App languages, and dates and day names taken from Windows' own locale data.
 
-use jiff::civil::{Date, Weekday};
+use jiff::civil::{Date, Time, Weekday};
 use windows_sys::Win32::Foundation::SYSTEMTIME;
 use windows_sys::Win32::Globalization::{
     DATE_LONGDATE, DATE_SHORTDATE, DATE_YEARMONTH, GetDateFormatEx, GetLocaleInfoEx,
-    GetUserPreferredUILanguages, LOCALE_NOUSEROVERRIDE, LOCALE_SABBREVDAYNAME1, MUI_LANGUAGE_NAME,
+    GetTimeFormatEx, GetUserPreferredUILanguages, LOCALE_NOUSEROVERRIDE, LOCALE_SABBREVDAYNAME1,
+    MUI_LANGUAGE_NAME, TIME_NOSECONDS,
 };
 
 use crate::platform::wide;
@@ -114,6 +115,34 @@ fn format_date(lang: &Lang, date: Date, pattern: u32) -> String {
         )
     };
     from_windows(&buffer, written).unwrap_or_else(|| date.to_string())
+}
+
+pub fn hour_of_day(lang: &Lang, hour: i8) -> String {
+    time_of_day(lang, Time::constant(hour, 0, 0, 0))
+}
+
+/// Hours and minutes, like `14.30` or `2:30 PM`.
+pub fn time_of_day(lang: &Lang, time: Time) -> String {
+    let locale = wide(lang.windows);
+    let clock = SYSTEMTIME {
+        wHour: time.hour() as u16,
+        wMinute: time.minute() as u16,
+        ..Default::default()
+    };
+    let mut buffer = [0u16; 80];
+    // SAFETY: `locale` is NUL-terminated and the length matches `buffer`; a null
+    // format selects the pattern of the locale.
+    let written = unsafe {
+        GetTimeFormatEx(
+            locale.as_ptr(),
+            TIME_NOSECONDS | LOCALE_NOUSEROVERRIDE,
+            &clock,
+            std::ptr::null(),
+            buffer.as_mut_ptr(),
+            buffer.len() as i32,
+        )
+    };
+    from_windows(&buffer, written).unwrap_or_else(|| time.to_string())
 }
 
 pub fn weekday_short(lang: &Lang, day: Weekday) -> String {
