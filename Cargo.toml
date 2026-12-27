@@ -4,6 +4,17 @@ version = "0.1.0"
 edition = "2024"
 publish = false
 
+[features]
+crash-test = []
+
+[[bin]]
+name = "crash_writer"
+required-features = ["crash-test"]
+
+[[test]]
+name = "crash"
+required-features = ["crash-test"]
+
 [dependencies]
 jiff = { version = "1.1", features = ["serde"] }
 redb = "5.0.1"
