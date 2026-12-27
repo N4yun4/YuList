@@ -1,7 +1,8 @@
 import { Palette } from "std-widgets.slint";
-import { App, StartProblem, View } from "app.slint";
+import { App, Notice, StartProblem, View } from "app.slint";
 import { NavItem } from "components.slint";
 import { DayView } from "day.slint";
+import { Message } from "message.slint";
 import { ProblemScreen } from "problem.slint";
 import { Theme } from "theme.slint";
 
@@ -25,6 +26,9 @@ export component MainWindow inherits Window {
 
     function follow-theme() {
         Palette.color-scheme = Theme.dark ? ColorScheme.dark : ColorScheme.light;
+    }
+    public function focus-detail-title() {
+        day.focus-detail-title();
     }
     init => { root.follow-theme(); }
     changed dark => { root.follow-theme(); }
@@ -68,8 +72,7 @@ export component MainWindow inherits Window {
                 return accept;
             }
             if (event.text == Key.Escape) {
-                if (App.detail-open) { App.close-detail(); }
-                day.focus-list();
+                if (!App.detail-open || App.close-detail()) { day.focus-list(); }
                 return accept;
             }
             if (event.text == Key.DownArrow || event.text == Key.UpArrow) {
@@ -109,6 +112,20 @@ export component MainWindow inherits Window {
                 day := DayView { visible: App.view == View.day; }
                 // The settings screen goes here.
                 if App.view == View.settings: Rectangle { }
+                if App.notice != Notice.none: Message {
+                    property <bool> on-day: App.view == View.day;
+                    property <length> room: self.on-day ? day.message-width : parent.width;
+                    width: min(self.preferred-width, self.room - 64px);
+                    x: (self.room - self.width) / 2;
+                    y: (self.on-day ? day.message-bottom : parent.height - 24px) - self.height;
+                    focus-lost => {
+                        if (self.on-day) {
+                            day.focus-list();
+                        } else {
+                            keys.focus();
+                        }
+                    }
+                }
             }
         }
         if !root.ready: ProblemScreen { }

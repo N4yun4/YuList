@@ -1,157 +1,19 @@
-//! Drives the real window through the testing backend: keys, clicks and accessible elements.
+//! The day view and the recovery screen, used the way a person does.
+
+mod drive;
 
 use std::path::Path;
 use std::time::Duration;
 
-use i_slint_backend_testing::{self as testing, AccessibleRole, ElementHandle, ElementQuery};
-use jiff::civil::Date;
+use drive::*;
+use i_slint_backend_testing::{self as testing, AccessibleRole, ElementHandle};
 use jiff::{Timestamp, ToSpan, ZonedDateTime};
 use slint::platform::{Key, PointerEventButton, WindowEvent};
-use slint::{ComponentHandle, LogicalPosition, SharedString};
-use tempfile::TempDir;
+use slint::{ComponentHandle, LogicalPosition};
 use yulist::app::bridge::{App, Theme, Ui, build};
 use yulist::app::{AppState, locale};
 use yulist::domain::{Period, Task};
 use yulist::store::{self, Density, FirstDay, Settings, Store, ThemeChoice};
-
-fn english() -> Settings {
-    Settings {
-        language: Some("en".into()),
-        first_day: FirstDay::Monday,
-        theme: ThemeChoice::Light,
-        ..Settings::default()
-    }
-}
-
-fn today() -> Date {
-    ZonedDateTime::now().date()
-}
-
-/// Creates the data the way an earlier run would have left it.
-fn seed(dir: &Path, settings: Settings, titles: &[&str]) {
-    let store = Store::open(dir).unwrap();
-    store.save_settings(&settings).unwrap();
-    let mut app = AppState::open(store, ZonedDateTime::now().datetime()).unwrap();
-    for title in titles {
-        app.add(title, Timestamp::now()).unwrap();
-    }
-}
-
-fn open(dir: &Path) -> Ui {
-    let ui = build(dir).unwrap();
-    ui.window().show().unwrap();
-    ui
-}
-
-fn start(titles: &[&str]) -> (TempDir, Ui) {
-    testing::init_no_event_loop();
-    let dir = tempfile::tempdir().unwrap();
-    seed(dir.path(), english(), titles);
-    let ui = open(dir.path());
-    (dir, ui)
-}
-
-/// What is on disk once the app has let go of it.
-fn saved(dir: &Path, ui: Ui) -> Vec<Task> {
-    drop(ui);
-    Store::open(dir).unwrap().all().unwrap()
-}
-
-fn send(ui: &Ui, event: WindowEvent) {
-    ui.window().window().dispatch_event(event);
-}
-
-fn press(ui: &Ui, key: impl Into<SharedString>) {
-    let text = key.into();
-    send(ui, WindowEvent::KeyPressed { text: text.clone() });
-    send(ui, WindowEvent::KeyReleased { text });
-}
-
-fn press_with(ui: &Ui, modifier: Key, key: impl Into<SharedString>) {
-    let text: SharedString = modifier.into();
-    send(ui, WindowEvent::KeyPressed { text: text.clone() });
-    press(ui, key);
-    send(ui, WindowEvent::KeyReleased { text });
-}
-
-fn type_text(ui: &Ui, text: &str) {
-    for character in text.chars() {
-        press(ui, character);
-    }
-}
-
-fn wait(time: Duration) {
-    testing::mock_elapsed_time(time);
-}
-
-/// The search passes an element again for every element the compiler merged into its parent.
-fn distinct(found: impl IntoIterator<Item = ElementHandle>) -> Vec<ElementHandle> {
-    let mut distinct: Vec<ElementHandle> = Vec::new();
-    // Different elements with the same label never cover exactly the same place.
-    let place = |e: &ElementHandle| (e.absolute_position(), e.size());
-    for element in found {
-        if distinct.iter().all(|known| place(known) != place(&element)) {
-            distinct.push(element);
-        }
-    }
-    distinct
-}
-
-fn all(ui: &Ui, label: &str) -> Vec<ElementHandle> {
-    distinct(ElementHandle::find_by_accessible_label(ui.window(), label))
-}
-
-fn shown(ui: &Ui, label: &str) -> bool {
-    !all(ui, label).is_empty()
-}
-
-fn one(ui: &Ui, label: &str) -> ElementHandle {
-    all(ui, label)
-        .into_iter()
-        .next()
-        .unwrap_or_else(|| panic!("nothing is labelled {label:?}"))
-}
-
-fn by_role(ui: &Ui, role: AccessibleRole) -> Vec<ElementHandle> {
-    let query = ElementQuery::from_root(ui.window()).match_descendants();
-    distinct(query.match_accessible_role(role).find_all())
-}
-
-fn labels(ui: &Ui, role: AccessibleRole) -> Vec<String> {
-    by_role(ui, role)
-        .iter()
-        .filter_map(|element| element.accessible_label())
-        .map(String::from)
-        .collect()
-}
-
-fn rows(ui: &Ui) -> Vec<String> {
-    labels(ui, AccessibleRole::ListItem)
-}
-
-fn checked(ui: &Ui, title: &str) -> bool {
-    by_role(ui, AccessibleRole::Checkbox)
-        .into_iter()
-        .find(|check| check.accessible_label().is_some_and(|label| label == title))
-        .and_then(|check| check.accessible_checked())
-        .unwrap_or_else(|| panic!("no checkbox for {title:?}"))
-}
-
-fn field(ui: &Ui, label: &str) -> String {
-    one(ui, label).accessible_value().unwrap().into()
-}
-
-/// The button in the details that shows the date and opens the calendar.
-fn calendar_button(ui: &Ui, date: &str) -> ElementHandle {
-    by_role(ui, AccessibleRole::Button)
-        .into_iter()
-        .find(|button| button.accessible_value().is_some_and(|value| value == date))
-        .unwrap()
-}
-
-fn click(element: &ElementHandle) {
-    element.mock_single_click(PointerEventButton::Left);
-}
 
 #[test]
 fn add_toggle_delete_undo_by_keyboard() {
@@ -552,12 +414,6 @@ fn saved_settings_are_applied_at_start() {
     assert!(shown(&ui, &locale::day_title(indonesian, today())));
 }
 
-fn damage(dir: &Path) -> Vec<u8> {
-    let bytes = b"not a database".to_vec();
-    std::fs::write(dir.join("yulist.redb"), &bytes).unwrap();
-    bytes
-}
-
 #[test]
 fn corrupt_store_shows_recovery() {
     testing::init_no_event_loop();
@@ -745,4 +601,369 @@ fn an_edit_takes_the_place_of_the_deletion_in_undo() {
     assert_eq!(rows(&ui), ["second"]);
     press(&ui, Key::Return);
     assert_eq!(field(&ui, "Note"), "");
+}
+
+const TOO_LONG: &str = "Titles can have at most 200 characters";
+
+#[test]
+fn undo_brings_back_the_task_and_keeps_what_is_being_typed() {
+    let (dir, ui) = start(&["A", "B"]);
+    set_width(&ui, 960.);
+    press(&ui, Key::DownArrow);
+    press(&ui, Key::Delete);
+    press(&ui, Key::Return);
+    press(&ui, Key::Tab);
+    for _ in 0..2 {
+        press(&ui, Key::Tab);
+    }
+    type_text(&ui, "typed text");
+    assert_eq!(field(&ui, "Note"), "typed text");
+    click(&one(&ui, "Undo"));
+
+    assert_eq!(rows(&ui), ["A", "B"]);
+    assert_eq!(field(&ui, "Note"), "typed text");
+    assert!(!shown(&ui, "Undo"));
+    let tasks = saved(dir.path(), ui);
+    assert_eq!(tasks[0].title, "A");
+    assert_eq!(tasks[1].note, "typed text");
+}
+
+#[test]
+fn undo_keeps_a_title_that_is_too_long_to_save() {
+    let (_dir, ui) = start(&["A", "B"]);
+    set_width(&ui, 960.);
+    press(&ui, Key::DownArrow);
+    press(&ui, Key::Delete);
+    press(&ui, Key::Return);
+    let long = "y".repeat(201);
+    one(&ui, "Title").set_accessible_value(&long);
+    click(&one(&ui, "Undo"));
+    assert_eq!(rows(&ui), ["A", "B"]);
+    assert_eq!(field(&ui, "Title"), long);
+    assert!(shown(&ui, TOO_LONG));
+}
+
+#[test]
+fn a_title_that_is_too_long_is_not_left_behind() {
+    let (dir, ui) = start(&["old", "other"]);
+    set_width(&ui, 960.);
+    let english = locale::pick(Some("en"), &[]);
+    let day = locale::day_title(english, today());
+    press(&ui, Key::DownArrow);
+    press(&ui, Key::Return);
+    let long = "y".repeat(201);
+    one(&ui, "Title").set_accessible_value(&long);
+
+    // Every way out, first from the title, then with the keyboard elsewhere.
+    let ways: [(&str, &dyn Fn()); 7] = [
+        ("another row", &|| click(&list_rows(&ui)[1])),
+        ("its own row", &|| click(&list_rows(&ui)[0])),
+        ("Esc", &|| press(&ui, Key::Escape)),
+        ("the close button", &|| click(&one(&ui, "Close details"))),
+        ("the next day", &|| {
+            press_with(&ui, Key::Alt, Key::RightArrow)
+        }),
+        ("the day button", &|| click(&one(&ui, "Previous day"))),
+        ("today", &|| press_with(&ui, Key::Control, 't')),
+    ];
+    for (name, leave) in ways {
+        // The note, so that the title has to take the keyboard back.
+        for _ in 0..3 {
+            press(&ui, Key::Tab);
+        }
+        leave();
+        assert!(shown(&ui, &day), "{name} changed the day");
+        assert!(shown(&ui, TOO_LONG), "{name} dropped the warning");
+        assert_eq!(field(&ui, "Title"), long, "{name} dropped the title");
+        press_with(&ui, Key::Control, Key::End);
+        type_text(&ui, "z");
+        assert_eq!(field(&ui, "Title"), format!("{long}z"), "{name}: no focus");
+        press(&ui, Key::Backspace);
+    }
+
+    press(&ui, Key::Backspace);
+    press(&ui, Key::Escape);
+    assert!(!shown(&ui, "Title"));
+    assert_eq!(saved(dir.path(), ui)[0].title, "y".repeat(200));
+}
+
+#[test]
+fn a_title_that_is_too_long_keeps_a_covering_panel_open() {
+    let (_dir, ui) = start(&["old"]);
+    set_width(&ui, 720.);
+    press(&ui, Key::DownArrow);
+    press(&ui, Key::Return);
+    one(&ui, "Title").set_accessible_value("y".repeat(201));
+    press_with(&ui, Key::Control, 'n');
+    press(&ui, Key::End);
+    type_text(&ui, "z");
+    assert_eq!(field(&ui, "Title").len(), 202);
+}
+
+#[test]
+fn arrow_keys_do_not_move_away_from_a_title_that_is_too_long() {
+    let (_dir, ui) = start(&["old", "other"]);
+    set_width(&ui, 960.);
+    click(&list_rows(&ui)[0]);
+    one(&ui, "Title").set_accessible_value("y".repeat(201));
+    // The keyboard is still on the list.
+    press(&ui, Key::DownArrow);
+    assert_eq!(field(&ui, "Title").len(), 201);
+    let marked = |i: usize| list_rows(&ui)[i].accessible_item_selected();
+    assert_eq!((marked(0), marked(1)), (Some(true), Some(false)));
+}
+
+#[test]
+fn closing_with_a_title_that_is_too_long_warns_once() {
+    let (dir, ui) = start(&["old"]);
+    press(&ui, Key::DownArrow);
+    press(&ui, Key::Return);
+    let visible = || ui.window().window().is_visible();
+    one(&ui, "Title").set_accessible_value("y".repeat(201));
+    send(&ui, WindowEvent::CloseRequested);
+    assert!(visible());
+    assert!(shown(&ui, TOO_LONG));
+    // Other text is a new loss, so it is worth a new warning.
+    one(&ui, "Title").set_accessible_value("y".repeat(202));
+    send(&ui, WindowEvent::CloseRequested);
+    assert!(visible());
+    send(&ui, WindowEvent::CloseRequested);
+    assert!(!visible());
+    assert_eq!(saved(dir.path(), ui)[0].title, "old");
+}
+
+#[test]
+fn closing_with_an_empty_title_keeps_the_old_one() {
+    let (dir, ui) = start(&["old"]);
+    press(&ui, Key::DownArrow);
+    press(&ui, Key::Return);
+    one(&ui, "Title").set_accessible_value("");
+    send(&ui, WindowEvent::CloseRequested);
+    assert!(!ui.window().window().is_visible());
+    assert_eq!(saved(dir.path(), ui)[0].title, "old");
+}
+
+#[test]
+fn holding_a_key_acts_on_one_task_only() {
+    let (_dir, ui) = start(&["a", "b", "c", "d"]);
+    press(&ui, Key::DownArrow);
+    hold(&ui, Key::Delete);
+    assert_eq!(rows(&ui), ["b", "c", "d"]);
+    press_with(&ui, Key::Control, 'z');
+    assert_eq!(rows(&ui), ["a", "b", "c", "d"]);
+    press(&ui, Key::Home);
+    hold(&ui, Key::Space);
+    assert!(checked(&ui, "a"));
+}
+
+#[test]
+fn the_menu_of_another_row_leaves_the_open_task_marked() {
+    let (_dir, ui) = start(&["a", "b", "c"]);
+    set_width(&ui, 960.);
+    let marked = || -> Vec<bool> {
+        let rows = list_rows(&ui);
+        let selected = |row: &ElementHandle| row.accessible_item_selected().unwrap();
+        rows.iter().map(selected).collect()
+    };
+    let open_menu = |row: usize| {
+        list_rows(&ui)[row].mock_single_click(PointerEventButton::Right);
+        assert!(shown(&ui, "Move up"));
+    };
+    click(&list_rows(&ui)[0]);
+    open_menu(2);
+    assert_eq!(marked(), [false, false, true], "the menu belongs to c");
+    press(&ui, Key::Escape);
+    assert_eq!(marked(), [true, false, false]);
+    // A choice about another task does not touch the open one either.
+    open_menu(2);
+    press(&ui, Key::DownArrow);
+    press(&ui, Key::Return);
+    assert_eq!(field(&ui, "Title"), "a");
+    assert_eq!(marked(), [true, false, false]);
+    press(&ui, Key::Delete);
+    assert_eq!(rows(&ui), ["b", "c"]);
+}
+
+#[test]
+fn the_menu_moves_the_keyboard_to_its_row_only_after_a_choice() {
+    let (_dir, ui) = start(&["a", "b", "c"]);
+    press(&ui, Key::DownArrow);
+    list_rows(&ui)[2].mock_single_click(PointerEventButton::Right);
+    press(&ui, Key::Escape);
+    press(&ui, Key::Space);
+    assert!(checked(&ui, "a"));
+    assert!(!checked(&ui, "c"));
+    list_rows(&ui)[2].mock_single_click(PointerEventButton::Right);
+    press(&ui, Key::DownArrow);
+    press(&ui, Key::Return);
+    press(&ui, Key::Space);
+    assert!(checked(&ui, "c"));
+}
+
+#[test]
+fn an_empty_list_shows_that_it_has_the_keyboard() {
+    let (_dir, ui) = start(&["only"]);
+    let rings = || ElementHandle::find_by_element_type_name(ui.window(), "FocusRing").count();
+    press(&ui, Key::DownArrow);
+    press(&ui, Key::Delete);
+    assert!(shown(&ui, "Nothing planned for this day"));
+    assert!(rings() > 0);
+    press_with(&ui, Key::Control, 'n');
+    assert_eq!(rings(), 0);
+}
+
+#[test]
+fn messages_are_shown_over_the_details_and_in_the_settings() {
+    let (dir, ui) = start(&["a"]);
+    set_width(&ui, 720.);
+    let message = "Today's backup could not be written";
+    press(&ui, Key::DownArrow);
+    press(&ui, Key::Return);
+    // A file where the folder should be.
+    std::fs::write(dir.path().join("backups"), "").unwrap();
+    ui.tick(ZonedDateTime::now().datetime());
+    assert!(rows(&ui).is_empty(), "the panel should cover the list");
+    assert!(shown(&ui, message));
+    click(&one(&ui, "Settings"));
+    assert!(shown(&ui, message));
+    click(&one(&ui, "Close"));
+    assert!(!shown(&ui, message));
+}
+
+/// Puts bytes that are not JSON where the app expects some.
+fn garble(dir: &Path, change: impl FnOnce(&redb::WriteTransaction)) {
+    let txn = redb::Database::open(dir.join("yulist.redb"))
+        .unwrap()
+        .begin_write()
+        .unwrap();
+    change(&txn);
+    txn.commit().unwrap();
+}
+
+#[test]
+fn a_day_that_cannot_be_read_says_so() {
+    testing::init_no_event_loop();
+    let dir = tempfile::tempdir().unwrap();
+    seed(dir.path(), english(), &["one"]);
+    garble(dir.path(), |txn| {
+        let tasks: redb::TableDefinition<u64, &[u8]> = redb::TableDefinition::new("tasks");
+        let garbage: &[u8] = b"garbage";
+        txn.open_table(tasks).unwrap().insert(1, garbage).unwrap();
+    });
+    let ui = open(dir.path());
+    assert!(!shown(&ui, "The change could not be saved"));
+    assert!(shown(&ui, "The tasks could not be read"));
+}
+
+#[test]
+fn the_details_show_their_own_task_when_a_day_cannot_be_read() {
+    testing::init_no_event_loop();
+    let dir = tempfile::tempdir().unwrap();
+    seed(dir.path(), english(), &["a", "b"]);
+    {
+        let store = Store::open(dir.path()).unwrap();
+        let now = ZonedDateTime::now().datetime();
+        let mut app = AppState::open(store, now).unwrap();
+        app.step(1);
+        app.add("tomorrow", Timestamp::now()).unwrap();
+    }
+    garble(dir.path(), |txn| {
+        let tasks: redb::TableDefinition<u64, &[u8]> = redb::TableDefinition::new("tasks");
+        let garbage: &[u8] = b"garbage";
+        txn.open_table(tasks).unwrap().insert(3, garbage).unwrap();
+    });
+    let ui = open(dir.path());
+    set_width(&ui, 960.);
+    click(&list_rows(&ui)[0]);
+    press(&ui, Key::Escape);
+    press_with(&ui, Key::Alt, Key::RightArrow);
+    assert!(shown(&ui, "The tasks could not be read"));
+    click(&list_rows(&ui)[1]);
+    assert_eq!(field(&ui, "Title"), "b");
+}
+
+#[test]
+fn damaged_settings_can_be_recovered_from() {
+    testing::init_no_event_loop();
+    let dir = tempfile::tempdir().unwrap();
+    seed(dir.path(), english(), &["one"]);
+    {
+        let store = Store::open(dir.path()).unwrap();
+        store::daily_backup(&store, dir.path(), today()).unwrap();
+    }
+    garble(dir.path(), |txn| {
+        let meta: redb::TableDefinition<&str, &[u8]> = redb::TableDefinition::new("meta");
+        let garbage: &[u8] = b"garbage";
+        let mut meta = txn.open_table(meta).unwrap();
+        meta.insert("settings", garbage).unwrap();
+    });
+    let ui = open(dir.path());
+    assert!(labels(&ui, AccessibleRole::Tab).is_empty());
+    by_role(&ui, AccessibleRole::Button)[0].invoke_accessible_default_action();
+    assert_eq!(rows(&ui), ["one"]);
+    assert!(dir.path().join("yulist.corrupt-1.redb").exists());
+}
+
+/// A damaged store with a backup of one task from yesterday and one of two tasks from today.
+fn damaged_with_backups(dir: &Path) -> Vec<store::Backup> {
+    seed(dir, english(), &["one"]);
+    let store = Store::open(dir).unwrap();
+    store::daily_backup(&store, dir, today() - 1.days()).unwrap();
+    let now = ZonedDateTime::now().datetime();
+    let mut app = AppState::open(store, now).unwrap();
+    app.add("two", Timestamp::now()).unwrap();
+    store::daily_backup(app.store(), dir, today()).unwrap();
+    drop(app);
+    damage(dir);
+    store::backups(dir)
+}
+
+/// Still counts its tasks, but they are no longer valid.
+fn spoil(backup: &store::Backup) {
+    let text = std::fs::read_to_string(&backup.path).unwrap();
+    std::fs::write(&backup.path, text.replace("\"title\"", "\"other\"")).unwrap();
+}
+
+#[test]
+fn recovery_names_the_backup_it_will_restore() {
+    testing::init_no_event_loop();
+    let dir = tempfile::tempdir().unwrap();
+    let backups = damaged_with_backups(dir.path());
+    let ui = open(dir.path());
+    let app = ui.window().global::<App>();
+    assert_eq!(app.get_backup_tasks(), 2);
+    drop(ui);
+
+    spoil(&backups[0]);
+    let ui = open(dir.path());
+    let app = ui.window().global::<App>();
+    assert_eq!(app.get_backup_tasks(), 1);
+    let yesterday = today() - 1.days();
+    let day = yesterday.day().to_string();
+    assert!(app.get_backup_date().contains(&day));
+    by_role(&ui, AccessibleRole::Button)[0].invoke_accessible_default_action();
+    drop(ui);
+    assert_eq!(Store::open(dir.path()).unwrap().all().unwrap().len(), 1);
+}
+
+#[test]
+fn a_restore_that_cannot_work_leaves_the_damaged_file_in_place() {
+    testing::init_no_event_loop();
+    let dir = tempfile::tempdir().unwrap();
+    let backups = damaged_with_backups(dir.path());
+    let ui = open(dir.path());
+    // Both go bad after the screen has offered one of them.
+    backups.iter().for_each(spoil);
+    by_role(&ui, AccessibleRole::Button)[0].invoke_accessible_default_action();
+    assert!(labels(&ui, AccessibleRole::Tab).is_empty());
+    let app = ui.window().global::<App>();
+    assert!(app.get_recovery_failed());
+    assert_eq!(app.get_backup_tasks(), 0, "nothing is left to offer");
+    drop(ui);
+
+    let file = dir.path().join("yulist.redb");
+    assert_eq!(std::fs::read(file).unwrap(), b"not a database");
+    assert!(!dir.path().join("yulist.corrupt-1.redb").exists());
+    let ui = open(dir.path());
+    assert!(labels(&ui, AccessibleRole::Tab).is_empty());
 }

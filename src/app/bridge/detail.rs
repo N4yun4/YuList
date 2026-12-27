@@ -9,11 +9,20 @@ use crate::app::calendar::Calendar;
 use crate::app::{ActionError, AppState, locale};
 use crate::domain::{Period, Task, TitleError, clean_title};
 use crate::platform::system;
-use crate::store::FirstDay;
+use crate::store::{FirstDay, StoreError};
 
 impl Bridge {
-    pub(super) fn open_detail(&self, id: SharedString) {
-        self.save_detail();
+    /// Returns whether the task is open now.
+    pub(super) fn open_detail(&self, id: SharedString) -> bool {
+        if !self.leave_detail() {
+            return false;
+        }
+        // Read first: the panel must never have the id of one task and the text of another.
+        let Ok(Some(task)) = self.stored_task(&id) else {
+            self.refresh();
+            return false;
+        };
+        self.loaded.take();
         self.ui(|_, app| {
             app.set_detail_issue(TitleIssue::None);
             app.set_detail_id(id.clone());
@@ -22,36 +31,70 @@ impl Bridge {
                 app.set_current(index);
             }
         });
-        self.refresh_detail();
+        self.show_detail(Some(task));
+        true
     }
 
-    pub(super) fn close_detail(&self) {
-        self.save_detail();
+    /// Returns whether the panel is closed now.
+    pub(super) fn close_detail(&self) -> bool {
+        if !self.leave_detail() {
+            return false;
+        }
         self.ui(|_, app| {
             app.set_detail_open(false);
             app.set_detail_issue(TitleIssue::None);
         });
+        true
+    }
+
+    /// Saves the panel before it goes. Returns false if text would be lost with it.
+    pub(super) fn leave_detail(&self) -> bool {
+        if !self.save_detail() {
+            return false;
+        }
+        self.ui(|window, app| {
+            // An empty title is no loss: the stored one stays.
+            let stays = app.get_detail_open() && app.get_detail_issue() == TitleIssue::TooLong;
+            if stays {
+                window.invoke_focus_detail_title();
+            }
+            !stays
+        })
     }
 
     /// The stored task that is open in the panel.
-    pub(super) fn detail_task(&self) -> Option<Task> {
-        let id = self.ui(|_, app| app.get_detail_open().then(|| app.get_detail_id()))?;
-        let state = self.state.borrow();
-        state.as_ref()?.store().get(id.parse().ok()?).ok()?
+    pub(super) fn detail_task(&self) -> Result<Option<Task>, StoreError> {
+        match self.ui(|_, app| app.get_detail_open().then(|| app.get_detail_id())) {
+            Some(id) => self.stored_task(&id),
+            None => Ok(None),
+        }
     }
 
-    pub(super) fn refresh_detail(&self) {
-        let task = self.detail_task();
+    fn stored_task(&self, id: &str) -> Result<Option<Task>, StoreError> {
+        let state = self.state.borrow();
+        match (state.as_ref(), id.parse()) {
+            (Some(state), Ok(id)) => state.store().get(id),
+            _ => Ok(None),
+        }
+    }
+
+    /// Fills the panel with the stored task, except where the user has typed something else.
+    pub(super) fn show_detail(&self, task: Option<Task>) {
         self.ui(|_, app| {
             let Some(task) = task else {
                 app.set_detail_open(false);
                 return;
             };
-            // A title that could not be saved stays there to be corrected.
-            if app.get_detail_issue() == TitleIssue::None {
-                app.set_detail_title(task.title.as_str().into());
+            let title = SharedString::from(&task.title);
+            let note = SharedString::from(&task.note);
+            let loaded = self.loaded.replace(Some((title.clone(), note.clone())));
+            let (old_title, old_note) = loaded.unzip();
+            if old_title.is_none_or(|old| old == app.get_detail_title()) {
+                app.set_detail_title(title);
             }
-            app.set_detail_note(task.note.as_str().into());
+            if old_note.is_none_or(|old| old == app.get_detail_note()) {
+                app.set_detail_note(note);
+            }
             app.set_detail_important(task.important);
             if let Period::Day(date) = task.period {
                 app.set_detail_date(locale::day_title(self.lang.get(), date).into());
@@ -75,24 +118,38 @@ impl Bridge {
     }
 
     /// Stores what the panel holds, if it differs. A title that is not allowed is reported,
-    /// and the rest is still saved. Returns false if the store could not be written.
+    /// and the rest is still saved. Returns false if the store could not be written; the text
+    /// then stays in the panel.
     pub(super) fn save_detail(&self) -> bool {
-        let Some(task) = self.detail_task() else {
-            return true;
+        let task = match self.detail_task() {
+            Ok(Some(task)) => task,
+            Ok(None) => return true,
+            Err(error) => {
+                self.finish(Some(&error.into()));
+                return false;
+            }
         };
         let (title, note) = self.ui(|_, app| (app.get_detail_title(), app.get_detail_note()));
         let cleaned = clean_title(&title);
         let found = cleaned.as_ref().err().map_or(TitleIssue::None, issue);
         self.ui(|_, app| app.set_detail_issue(found));
-        let title = cleaned.unwrap_or_else(|_| task.title.clone());
-        if title == task.title && note == task.note.as_str() {
+        let new_title = cleaned.unwrap_or_else(|_| task.title.clone());
+        if new_title == task.title && note == task.note.as_str() {
             return true;
         }
         let result = self.state.borrow_mut().as_mut().map(|state| {
             let date = date_of(&task, state);
-            state.edit(task.id, &title, &note, task.important, date)
+            state.edit(task.id, &new_title, &note, task.important, date)
         });
         let error = result.and_then(Result::err);
+        if error.is_none() {
+            // Saved, so the panel may show how it was stored. A bad title is still unsaved.
+            let title = match found {
+                TitleIssue::None => title,
+                _ => task.title.into(),
+            };
+            self.loaded.replace(Some((title, note)));
+        }
         self.finish(error.as_ref());
         error.is_none()
     }
@@ -100,7 +157,8 @@ impl Bridge {
     // The calendar
 
     pub(super) fn show_calendar(&self) {
-        let Some(Period::Day(date)) = self.detail_task().map(|task| task.period) else {
+        let Some(Period::Day(date)) = self.detail_task().ok().flatten().map(|task| task.period)
+        else {
             return;
         };
         let first_day = match self.state.borrow().as_ref().map(|s| s.settings().first_day) {

@@ -52,6 +52,9 @@ msgstr "Urungkan"
 msgid "Close"
 msgstr "Tutup"
 
+msgid "The tasks could not be read"
+msgstr "Tugas tidak bisa dibaca"
+
 msgid "The change could not be saved"
 msgstr "Perubahan tidak bisa disimpan"
 

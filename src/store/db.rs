@@ -212,7 +212,7 @@ fn open_database(dir: &Path) -> Result<Database, StoreError> {
         return open_existing(&file);
     }
     let draft = dir.join(DRAFT);
-    let create = || -> Result<Database, StoreError> { Ok(builder().create(&draft)?) };
+    let create = || create_new(&draft);
     let db = match create() {
         Err(StoreError::Corrupt) => {
             std::fs::remove_file(&draft)?;
@@ -241,9 +241,25 @@ fn builder() -> Builder {
     builder
 }
 
+#[cfg(not(test))]
+fn create_new(file: &Path) -> Result<Database, StoreError> {
+    Ok(builder().create(file)?)
+}
+
 /// Unlike `create`, `open` refuses an empty file instead of starting a new database in it.
+#[cfg(not(test))]
 fn open_existing(file: &Path) -> Result<Database, StoreError> {
     Ok(builder().open(file)?)
+}
+
+// The unit tests need a disk that can fail.
+#[cfg(test)]
+fn create_new(file: &Path) -> Result<Database, StoreError> {
+    super::disk::create(builder(), file)
+}
+#[cfg(test)]
+fn open_existing(file: &Path) -> Result<Database, StoreError> {
+    super::disk::open(builder(), file)
 }
 
 fn initialize(db: &Database) -> Result<(), StoreError> {

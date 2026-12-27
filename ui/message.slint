@@ -1,0 +1,51 @@
+import { App, Notice } from "app.slint";
+import { IconButton, Icons, TextButton } from "components.slint";
+import { Theme } from "theme.slint";
+
+/// The one message of the app, shown over whatever is there.
+export component Message inherits Rectangle {
+    /// The button the keyboard is on is about to disappear.
+    callback focus-lost();
+    height: 40px * Theme.scale;
+    border-radius: Theme.radius;
+    border-width: 1px;
+    border-color: Theme.line;
+    background: Theme.surface;
+    accessible-role: AccessibleRole.text;
+    accessible-label: text.text;
+    accessible-live-region: polite;
+    HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 4px;
+        spacing: 12px;
+        text := Text {
+            horizontal-stretch: 1;
+            text: App.notice == Notice.task-deleted ? @tr("Task deleted")
+                : App.notice == Notice.read-failed ? @tr("The tasks could not be read")
+                : App.notice == Notice.backup-failed ? @tr("Today's backup could not be written")
+                : @tr("The change could not be saved");
+            color: App.notice == Notice.task-deleted ? Theme.text : Theme.warning;
+            vertical-alignment: center;
+            overflow: elide;
+            accessible-role: none;
+        }
+        VerticalLayout {
+            alignment: center;
+            if App.notice == Notice.task-deleted: TextButton {
+                label: @tr("Undo");
+                clicked => {
+                    if (self.has-focus) { root.focus-lost(); }
+                    App.undo();
+                }
+            }
+            if App.notice != Notice.task-deleted: IconButton {
+                label: @tr("Close");
+                icon: Icons.close;
+                clicked => {
+                    if (self.has-focus) { root.focus-lost(); }
+                    App.dismiss-notice();
+                }
+            }
+        }
+    }
+}

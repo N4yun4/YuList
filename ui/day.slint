@@ -1,5 +1,5 @@
-import { App, Notice, TitleIssue } from "app.slint";
-import { Icon, IconButton, Icons, LineField, TextButton } from "components.slint";
+import { App, TitleIssue } from "app.slint";
+import { FocusRing, Icon, IconButton, Icons, LineField, TextButton } from "components.slint";
 import { DetailPanel } from "detail.slint";
 import { TaskList } from "tasks.slint";
 import { Theme } from "theme.slint";
@@ -47,65 +47,29 @@ component AddField inherits Rectangle {
     }
 }
 
-component Message inherits Rectangle {
-    /// The button the keyboard is on is about to disappear.
-    callback focus-lost();
-    height: 40px * Theme.scale;
-    border-radius: Theme.radius;
-    border-width: 1px;
-    border-color: Theme.line;
-    background: Theme.surface;
-    accessible-role: AccessibleRole.text;
-    accessible-label: text.text;
-    accessible-live-region: polite;
-    HorizontalLayout {
-        padding-left: 14px;
-        padding-right: 4px;
-        spacing: 12px;
-        text := Text {
-            horizontal-stretch: 1;
-            text: App.notice == Notice.task-deleted ? @tr("Task deleted")
-                : App.notice == Notice.backup-failed ? @tr("Today's backup could not be written")
-                : @tr("The change could not be saved");
-            color: App.notice == Notice.task-deleted ? Theme.text : Theme.warning;
-            vertical-alignment: center;
-            overflow: elide;
-            accessible-role: none;
-        }
-        VerticalLayout {
-            alignment: center;
-            if App.notice == Notice.task-deleted: TextButton {
-                label: @tr("Undo");
-                clicked => {
-                    if (self.has-focus) { root.focus-lost(); }
-                    App.undo();
-                }
-            }
-            if App.notice != Notice.task-deleted: IconButton {
-                label: @tr("Close");
-                icon: Icons.close;
-                clicked => {
-                    if (self.has-focus) { root.focus-lost(); }
-                    App.dismiss-notice();
-                }
-            }
-        }
-    }
-}
-
 export component DayView inherits Rectangle {
     property <bool> wide: self.width >= 640px * Theme.scale;
     property <length> panel-width: !App.detail-open ? 0px : self.wide ? 320px * Theme.scale : self.width;
+    /// Where messages go: over the end of the list, or over the panel when that covers it.
+    out property <length> message-width: main.width;
+    out property <length> message-bottom: list-area.y + list-area.height - 8px;
     property <bool> covered: App.detail-open && !self.wide;
     property <bool> panel-open: App.detail-open;
     property <string> shown-day: App.day-title;
 
     public function focus-add() {
-        if (App.detail-open && !root.wide) { App.close-detail(); }
+        if (App.detail-open && !root.wide && !App.close-detail()) { return; }
         add.focus();
     }
     public function focus-list() {
-        list.take-focus(true);
+        if (root.covered) {
+            detail.focus-title();
+        } else {
+            list.take-focus(true);
+        }
+    }
+    public function focus-detail-title() {
+        detail.focus-title();
     }
     public function step(by: int) {
         if (list.has-focus) {
@@ -115,7 +79,7 @@ export component DayView inherits Rectangle {
         }
     }
     function open(id: string, by-keyboard: bool) {
-        App.open-detail(id);
+        if (!App.open-detail(id)) { return; }
         if (by-keyboard || !root.wide) {
             detail.focus-title();
         } else {
@@ -184,35 +148,36 @@ export component DayView inherits Rectangle {
                 }
             }
             Rectangle { height: 16px; }
-            Rectangle {
+            list-area := Rectangle {
                 vertical-stretch: 1;
                 list := TaskList {
                     panel-shown: App.detail-open;
                     open(id, by-keyboard) => { root.open(id, by-keyboard); }
                 }
-                if App.tasks.length == 0: VerticalLayout {
-                    alignment: center;
-                    padding-left: 32px;
-                    padding-right: 32px;
-                    spacing: 6px;
-                    Text {
-                        text: App.total-count > 0 ? @tr("Everything is done") : @tr("Nothing planned for this day");
-                        color: Theme.text;
-                        font-size: Theme.heading-size;
-                        horizontal-alignment: center;
-                        wrap: word-wrap;
+                if App.tasks.length == 0: Rectangle {
+                    words := VerticalLayout {
+                        alignment: center;
+                        padding-left: 32px;
+                        padding-right: 32px;
+                        spacing: 6px;
+                        Text {
+                            text: App.total-count > 0 ? @tr("Everything is done") : @tr("Nothing planned for this day");
+                            color: Theme.text;
+                            font-size: Theme.heading-size;
+                            horizontal-alignment: center;
+                            wrap: word-wrap;
+                        }
+                        Text {
+                            text: @tr("Press {} to add a task", "Ctrl+N");
+                            color: Theme.muted;
+                            horizontal-alignment: center;
+                            wrap: word-wrap;
+                        }
                     }
-                    Text {
-                        text: @tr("Press {} to add a task", "Ctrl+N");
-                        color: Theme.muted;
-                        horizontal-alignment: center;
-                        wrap: word-wrap;
+                    if list.shows-focus: FocusRing {
+                        width: min(words.preferred-width, parent.width - 32px);
+                        height: words.preferred-height + 32px;
                     }
-                }
-                if App.notice != Notice.none: Message {
-                    width: min(self.preferred-width, parent.width - 64px);
-                    y: parent.height - self.height - 8px;
-                    focus-lost => { list.take-focus(true); }
                 }
             }
             Rectangle { height: 8px; }
@@ -240,8 +205,7 @@ export component DayView inherits Rectangle {
         visible: App.detail-open;
         full: !root.wide;
         closed => {
-            App.close-detail();
-            list.take-focus(true);
+            if (App.close-detail()) { list.take-focus(true); }
         }
     }
 }

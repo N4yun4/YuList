@@ -19,6 +19,7 @@ use crate::domain::{Period, Task, clean_title};
 const APP: &str = "YuList";
 const SCHEMA: u32 = 1;
 const BACKUP_DIR: &str = "backups";
+const UNFINISHED: &str = "yulist.unfinished.redb";
 const DAILY: &str = "yulist-";
 const BEFORE_IMPORT: &str = "before-import-";
 const BEFORE_WIPE: &str = "before-wipe-";
@@ -66,11 +67,15 @@ pub fn import(
     dir: &Path,
     now: Timestamp,
 ) -> Result<usize, ImportError> {
-    let bytes = std::fs::read(path).map_err(|e| ImportError::Io(e.to_string()))?;
-    let tasks = parse(&bytes)?;
+    let tasks = load(path)?;
     safety_backup(store, dir, BEFORE_IMPORT, now)?;
     store.replace_all(&tasks)?;
     Ok(tasks.len())
+}
+
+/// Whether `import` would accept the file, and how many tasks it would bring.
+pub fn check(path: &Path) -> Result<usize, ImportError> {
+    load(path).map(|tasks| tasks.len())
 }
 
 /// Returns whether a backup was made. An empty store is skipped so that it cannot push the
@@ -126,6 +131,22 @@ pub fn set_aside_corrupt(dir: &Path) -> std::io::Result<PathBuf> {
         }
         number += 1;
     }
+}
+
+/// Takes back `set_aside_corrupt`, for when the new database could not be filled. That one is
+/// moved to a fixed name, over what an earlier attempt left there.
+pub fn put_back(dir: &Path, aside: &Path) -> std::io::Result<()> {
+    let file = dir.join(FILE);
+    match std::fs::rename(&file, dir.join(UNFINISHED)) {
+        Err(error) if error.kind() != ErrorKind::NotFound => return Err(error),
+        _ => {}
+    }
+    std::fs::rename(aside, file)
+}
+
+fn load(path: &Path) -> Result<Vec<Task>, ImportError> {
+    let bytes = std::fs::read(path).map_err(|e| ImportError::Io(e.to_string()))?;
+    parse(&bytes)
 }
 
 /// The only untrusted input of the app, so nothing reaches the store unchecked.

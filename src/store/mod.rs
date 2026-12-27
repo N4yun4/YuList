@@ -1,6 +1,8 @@
 //! Everything kept on disk. Errors are codes; the UI turns them into sentences.
 
 mod db;
+#[cfg(test)]
+pub(crate) mod disk;
 mod settings;
 mod transfer;
 
@@ -10,5 +12,6 @@ pub use settings::{
     WindowPlace,
 };
 pub use transfer::{
-    Backup, ImportError, backups, daily_backup, export, import, set_aside_corrupt, wipe,
+    Backup, ImportError, backups, check, daily_backup, export, import, put_back, set_aside_corrupt,
+    wipe,
 };

@@ -1,5 +1,5 @@
 export enum View { day, settings }
-export enum Notice { none, task-deleted, save-failed, backup-failed }
+export enum Notice { none, task-deleted, save-failed, read-failed, backup-failed }
 export enum TitleIssue { none, empty, too-long }
 /// Why there is no task list to show.
 export enum StartProblem { none, damaged, too-new, in-use, unreadable }
@@ -56,8 +56,10 @@ export global App {
     in property <bool> detail-important;
     in property <string> detail-date;
     in property <TitleIssue> detail-issue;
-    callback open-detail(id: string);
-    callback close-detail();
+    /// Returns whether the task is open now. Text that cannot be saved keeps the one before.
+    callback open-detail(id: string) -> bool;
+    /// Returns whether the panel is closed now.
+    callback close-detail() -> bool;
     /// The title was typed in: is it still acceptable?
     callback check-title();
     /// A field was left: store what it holds.

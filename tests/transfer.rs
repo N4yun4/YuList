@@ -7,8 +7,8 @@ use serde_json::{Value, json};
 use tempfile::TempDir;
 use yulist::domain::{Period, Task};
 use yulist::store::{
-    Accent, Change, ImportError, Settings, Store, backups, daily_backup, export, import,
-    set_aside_corrupt, wipe,
+    Accent, Change, ImportError, Settings, Store, backups, check, daily_backup, export, import,
+    put_back, set_aside_corrupt, wipe,
 };
 
 fn now() -> Timestamp {
@@ -369,4 +369,33 @@ fn corrupt_file_is_renamed_not_deleted() {
     assert_ne!(first, second);
     assert_eq!(fs::read_to_string(first).unwrap(), "first");
     assert_eq!(fs::read_to_string(second).unwrap(), "second");
+}
+
+#[test]
+fn a_file_set_aside_can_be_put_back_over_an_unfinished_one() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("yulist.redb");
+    for unfinished in [Some("new"), Some("newer"), None] {
+        fs::write(&file, "damaged").unwrap();
+        let aside = set_aside_corrupt(dir.path()).unwrap();
+        if let Some(text) = unfinished {
+            fs::write(&file, text).unwrap();
+        }
+        put_back(dir.path(), &aside).unwrap();
+        assert_eq!(fs::read_to_string(&file).unwrap(), "damaged");
+        assert_eq!(names(dir.path()), ["yulist.redb", "yulist.unfinished.redb"]);
+    }
+    let kept = dir.path().join("yulist.unfinished.redb");
+    assert_eq!(fs::read_to_string(kept).unwrap(), "newer");
+}
+
+#[test]
+fn check_accepts_what_import_accepts() {
+    let (dir, store) = filled();
+    let good = dir.path().join("good.json");
+    export(&store, &good).unwrap();
+    assert_eq!(check(&good), Ok(2));
+    let bad = write(dir.path(), "{}");
+    assert_eq!(check(&bad), Err(ImportError::NotYuList));
+    assert!(matches!(check(dir.path()), Err(ImportError::Io(_))));
 }

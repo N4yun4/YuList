@@ -103,13 +103,13 @@ export component TaskList inherits FocusScope {
     callback open(id: string, by-keyboard: bool);
 
     property <bool> ring;
+    out property <bool> shows-focus: self.has-focus && root.ring;
     /// The task whose menu is open, as it was then: the list may change meanwhile.
     property <TaskRow> menu-task;
     property <int> menu-index;
     property <int> menu-rows;
     property <length> menu-x;
     property <bool> menu-ends;
-    property <bool> menu-open: menu.is-open;
     property <length> menu-y;
 
     /// Row under the pointer in the grip strip, or -1.
@@ -121,13 +121,12 @@ export component TaskList inherits FocusScope {
     }
     function choose(index: int) {
         if (App.tasks.length == 0) { return; }
+        if (App.detail-open && !App.open-detail(App.tasks[clamp(index, 0, App.tasks.length - 1)].id)) { return; }
         App.current = clamp(index, 0, App.tasks.length - 1);
         root.ring = true;
         list.ensure-row-visible(App.current, ScrollBehavior.instant);
-        if (App.detail-open) { App.open-detail(App.tasks[App.current].id); }
     }
     function show-menu(index: int, x: length, y: length, ends: bool) {
-        App.current = index;
         root.menu-task = App.tasks[index];
         root.menu-index = index;
         root.menu-rows = App.tasks.length;
@@ -135,6 +134,12 @@ export component TaskList inherits FocusScope {
         root.menu-ends = ends;
         root.menu-y = list.content-y + index * Theme.row-height + y;
         menu.show();
+    }
+    /// A choice from the menu makes its row the chosen one, unless that stands for the open task.
+    function follow-menu() {
+        if (!App.detail-open && App.tasks[root.menu-index].id == root.menu-task.id) {
+            App.current = root.menu-index;
+        }
     }
     public function take-focus(with-ring: bool) {
         self.focus();
@@ -187,6 +192,8 @@ export component TaskList inherits FocusScope {
             return accept;
         }
         if (App.current < 0) { return reject; }
+        // Held down, these would go on with the next task.
+        if (event.repeat && (event.text == Key.Space || event.text == Key.Delete)) { return accept; }
         if (event.text == Key.Space) {
             App.toggle(App.tasks[App.current].id);
             return accept;
@@ -214,8 +221,9 @@ export component TaskList inherits FocusScope {
                 width: list.width;
                 task: task;
                 index: i;
-                current: i == App.current && (root.has-focus || root.panel-shown || root.menu-open);
-                focused: i == App.current && root.has-focus && root.ring;
+                current: menu.is-open ? task.id == root.menu-task.id
+                    : i == App.current && (root.has-focus || root.panel-shown);
+                focused: i == App.current && root.shows-focus && !menu.is-open;
                 grip-hover: i == root.strip-row && !strip.dragging;
                 dragged: strip.dragging && task.id == strip.drag-id;
                 open => { root.open(task.id, false); }
@@ -304,10 +312,22 @@ export component TaskList inherits FocusScope {
             can-move-up: root.menu-index > 0;
             can-move-down: root.menu-index < root.menu-rows - 1;
             open => { root.open(root.menu-task.id, true); }
-            toggle-important => { App.toggle-important(root.menu-task.id); }
-            move-up => { App.move-by(root.menu-task.id, -1); }
-            move-down => { App.move-by(root.menu-task.id, 1); }
-            delete => { App.delete(root.menu-task.id); }
+            toggle-important => {
+                root.follow-menu();
+                App.toggle-important(root.menu-task.id);
+            }
+            move-up => {
+                root.follow-menu();
+                App.move-by(root.menu-task.id, -1);
+            }
+            move-down => {
+                root.follow-menu();
+                App.move-by(root.menu-task.id, 1);
+            }
+            delete => {
+                root.follow-menu();
+                App.delete(root.menu-task.id);
+            }
         }
     }
 }

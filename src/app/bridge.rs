@@ -16,9 +16,13 @@ use super::locale::{self, Lang};
 use super::{ActionError, AppState, rows};
 use crate::domain::{Period, Task, TitleError};
 use crate::platform::{system, window as platform_window};
-use crate::store::{self, Accent, Density, Motion, Settings, TextSize, ThemeChoice, WindowPlace};
+use crate::store::{
+    self, Accent, Density, Motion, Settings, StoreError, TextSize, ThemeChoice, WindowPlace,
+};
 
 mod detail;
+#[cfg(test)]
+mod disk_tests;
 mod place;
 mod start;
 
@@ -68,6 +72,9 @@ pub fn build(dir: &Path) -> Result<Ui, StartError> {
         tasks: Rc::default(),
         calendar: RefCell::new(None),
         message_timer: Timer::default(),
+        loaded: RefCell::default(),
+        warned: RefCell::default(),
+        offered: RefCell::default(),
         backup_failed: Cell::new(false),
         place: Cell::new(None),
     });
@@ -115,6 +122,12 @@ pub(crate) struct Bridge {
     tasks: Rc<VecModel<TaskRow>>,
     calendar: RefCell<Option<Calendar>>,
     message_timer: Timer,
+    /// The stored title and note as the panel last got them. Text that differs is unsaved.
+    loaded: RefCell<Option<(SharedString, SharedString)>>,
+    /// The unsaved title and note that already kept the window from closing.
+    warned: RefCell<Option<(SharedString, SharedString)>>,
+    /// The backup that the recovery screen offers.
+    offered: RefCell<Option<PathBuf>>,
     /// A failing backup is reported once, not every half minute.
     backup_failed: Cell<bool>,
     /// Where the window was when it was last neither maximized nor minimized.
@@ -171,10 +184,10 @@ impl Bridge {
         }
         let weak = Rc::downgrade(self);
         window.window().on_close_requested(move || {
-            if let Some(bridge) = weak.upgrade() {
-                bridge.closing();
+            match weak.upgrade().is_none_or(|bridge| bridge.closing()) {
+                true => CloseRequestResponse::HideWindow,
+                false => CloseRequestResponse::KeepWindowShown,
             }
-            CloseRequestResponse::HideWindow
         });
     }
 
@@ -250,7 +263,9 @@ impl Bridge {
     }
 
     fn change_day(&self, change: impl FnOnce(&mut AppState)) {
-        self.close_detail();
+        if !self.close_detail() {
+            return;
+        }
         if let Some(state) = self.state.borrow_mut().as_mut() {
             change(state);
         }
@@ -310,8 +325,15 @@ impl Bridge {
         }
     }
 
+    /// Unlike `act`, saves the panel afterwards: saved first, its text would be what is undone.
     fn undo(&self) {
-        self.act(AppState::undo);
+        let Some(result) = self.state.borrow_mut().as_mut().map(AppState::undo) else {
+            return;
+        };
+        self.finish(result.as_ref().err());
+        if result.is_ok() {
+            self.save_detail();
+        }
     }
 
     /// Runs an action that may write, then shows what is stored, whether it worked or not.
@@ -342,10 +364,39 @@ impl Bridge {
         match error {
             // Undo now belongs to this action, so the message about a deletion has to go.
             None => self.dismiss_notice(),
-            Some(ActionError::Store(_)) => self.show_notice(Notice::SaveFailed),
+            Some(ActionError::Store(error)) => {
+                if matches!(error, StoreError::Io(_)) {
+                    self.reopen();
+                }
+                self.show_notice(Notice::SaveFailed);
+            }
             Some(ActionError::Title(_) | ActionError::Missing) => {}
         }
         self.refresh();
+    }
+
+    /// Opens the file again, on the same day: after an I/O error redb refuses all work on the
+    /// open one. Returns whether that worked; if not, the problem is shown instead of the app.
+    fn reopen(&self) -> bool {
+        let Some(state) = self.state.take() else {
+            return false;
+        };
+        let day = state.selected();
+        // The file can be open only once.
+        drop(state);
+        // What could be undone is forgotten.
+        self.dismiss_notice();
+        match self.open_state() {
+            Ok(mut state) => {
+                state.select(day);
+                self.state.replace(Some(state));
+                true
+            }
+            Err(error) => {
+                self.show_problem(&error);
+                false
+            }
+        }
     }
 
     fn show_notice(&self, notice: Notice) {
@@ -370,21 +421,30 @@ impl Bridge {
 
     /// Shows the stored state: the day, its tasks and the open task.
     fn refresh(&self) {
-        let shown = {
+        let failed = match self.show_stored() {
+            Err(StoreError::Io(_)) => self.reopen() && self.show_stored().is_err(),
+            result => result.is_err(),
+        };
+        if failed {
+            self.show_notice(Notice::ReadFailed);
+        }
+    }
+
+    fn show_stored(&self) -> Result<(), StoreError> {
+        let (day, is_today, tasks, (done, total)) = {
             let state = self.state.borrow();
-            let Some(state) = state.as_ref() else { return };
+            let Some(state) = state.as_ref() else {
+                return Ok(());
+            };
             let day = state
                 .tasks()
                 .and_then(|tasks| Ok((tasks, state.progress()?)));
             day.map(|(tasks, progress)| {
                 let is_today = state.selected() == state.today();
                 (state.selected(), is_today, tasks, progress)
-            })
+            })?
         };
-        let Ok((day, is_today, tasks, (done, total))) = shown else {
-            self.show_notice(Notice::SaveFailed);
-            return;
-        };
+        let open_task = self.detail_task()?;
         let title = locale::day_title(self.lang.get(), day);
         self.ui(|_, app| {
             let old_index = app.get_current();
@@ -401,11 +461,12 @@ impl Bridge {
             let last = self.tasks.row_count() as i32 - 1;
             app.set_current(match index {
                 Some(index) => index,
-                None if same_day && self.detail_task().is_none() => old_index.min(last),
+                None if same_day && open_task.is_none() => old_index.min(last),
                 None => -1,
             });
         });
-        self.refresh_detail();
+        self.show_detail(open_task);
+        Ok(())
     }
 
     fn id_at(&self, index: i32) -> Option<SharedString> {
@@ -420,8 +481,14 @@ impl Bridge {
 
     // The end
 
-    fn closing(&self) {
-        self.save_detail();
+    /// Returns whether the window may go. It stays once for text that would be lost.
+    fn closing(&self) -> bool {
+        if !self.leave_detail() {
+            let text = self.ui(|_, app| Some((app.get_detail_title(), app.get_detail_note())));
+            if self.warned.replace(text.clone()) != text {
+                return false;
+            }
+        }
         self.remember_place();
         if let Some(state) = self.state.borrow_mut().as_mut() {
             let window = self.place.get();
@@ -434,6 +501,7 @@ impl Bridge {
                 let _ = state.update_settings(settings, now());
             }
         }
+        true
     }
 }
 
@@ -454,7 +522,7 @@ fn date_of(task: &Task, state: &AppState) -> Date {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::store::{Store, StoreError};
+    use crate::store::Store;
 
     fn build_in(dir: &Path) -> Ui {
         i_slint_backend_testing::init_no_event_loop();

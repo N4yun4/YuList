@@ -1,14 +1,16 @@
 //! Opening the store, and what the user can do when that fails.
 
+use std::path::Path;
+
 use jiff::Timestamp;
 
 use super::{Bridge, StartProblem, now};
 use crate::app::{AppState, locale};
-use crate::store::{self, Backup, Settings, Store, StoreError};
+use crate::store::{self, Backup, ImportError, Settings, Store, StoreError};
 
 impl Bridge {
     pub(super) fn open_store(&self) {
-        match Store::open(&self.dir).and_then(|store| AppState::open(store, now())) {
+        match self.open_state() {
             Ok(state) => self.start(state),
             Err(error) => {
                 // The user's settings are in the file that cannot be read.
@@ -18,10 +20,18 @@ impl Bridge {
         }
     }
 
+    /// Damage can show in either step: the settings are read only in the second.
+    pub(super) fn open_state(&self) -> Result<AppState, StoreError> {
+        AppState::open(Store::open(&self.dir)?, now())
+    }
+
     pub(super) fn start(&self, state: AppState) {
         let settings = state.settings().clone();
         *self.state.borrow_mut() = Some(state);
-        self.ui(|_, app| app.set_problem(StartProblem::None));
+        self.ui(|_, app| {
+            app.set_problem(StartProblem::None);
+            app.set_recovery_failed(false);
+        });
         self.apply_settings(&settings);
     }
 
@@ -33,54 +43,73 @@ impl Bridge {
             StoreError::Io(_) => StartProblem::Unreadable,
         };
         let backup = match error {
-            StoreError::Corrupt => self.useful_backups().next(),
+            StoreError::Corrupt => self.useful_backup(),
             _ => None,
         };
         self.ui(|_, app| {
-            if let Some(backup) = backup {
+            // No tasks means no backup.
+            app.set_backup_tasks(0);
+            if let Some(backup) = &backup {
                 app.set_backup_date(locale::day_title(self.lang.get(), backup.date).into());
                 app.set_backup_tasks(backup.tasks.try_into().unwrap_or(i32::MAX));
             }
             app.set_problem(problem);
         });
+        self.offered.replace(backup.map(|backup| backup.path));
     }
 
-    /// The copies made before an import or wipe can be empty; those bring nothing back.
-    pub(super) fn useful_backups(&self) -> impl Iterator<Item = Backup> {
+    /// The newest backup that can really be restored. The copies made before an import or wipe
+    /// can be empty; those bring nothing back.
+    fn useful_backup(&self) -> Option<Backup> {
         store::backups(&self.dir)
             .into_iter()
-            .filter(|b| b.tasks > 0)
+            .find(|b| b.tasks > 0 && store::check(&b.path).is_ok())
     }
 
     pub(super) fn restore_backup(&self) {
-        self.recover(|store| {
-            self.useful_backups()
-                .any(|b| store::import(store, &b.path, &self.dir, Timestamp::now()).is_ok())
-        });
+        let offered = self.offered.borrow().clone();
+        if let Some(backup) = offered {
+            self.recover(Some(&backup));
+        }
     }
 
     pub(super) fn start_empty(&self) {
-        self.recover(|_| true);
+        self.recover(None);
     }
 
-    /// Moves the damaged file aside, fills a new store and opens it.
-    pub(super) fn recover(&self, fill: impl FnOnce(&Store) -> bool) {
-        let store = match Store::open(&self.dir) {
-            Err(StoreError::Corrupt) => store::set_aside_corrupt(&self.dir)
-                .map_err(StoreError::from)
-                .and_then(|_| Store::open(&self.dir)),
-            // An earlier attempt got this far: the file is good, so it is not moved away.
-            other => other,
-        };
-        let state = store.and_then(|store| {
-            if !fill(&store) {
-                return Err(StoreError::Corrupt);
-            }
-            AppState::open(store, now())
-        });
-        match state {
+    fn recover(&self, backup: Option<&Path>) {
+        match self.replace_damaged(backup) {
             Ok(state) => self.start(state),
-            Err(_) => self.ui(|_, app| app.set_recovery_failed(true)),
+            Err(_) => {
+                // The backup may be what has changed, so look again for what can be offered.
+                self.show_problem(&StoreError::Corrupt);
+                self.ui(|_, app| app.set_recovery_failed(true));
+            }
         }
+    }
+
+    /// Moves the damaged file aside and opens a new one with the tasks of the backup. If any
+    /// of that fails, the damaged file is back in its place, so the next start says so again.
+    fn replace_damaged(&self, backup: Option<&Path>) -> Result<AppState, ImportError> {
+        if let Some(backup) = backup {
+            store::check(backup)?;
+        }
+        match self.open_state() {
+            Err(StoreError::Corrupt) => {}
+            // Someone has put a good file there meanwhile. It is not ours to replace.
+            other => return Ok(other?),
+        }
+        let aside = store::set_aside_corrupt(&self.dir).map_err(StoreError::from)?;
+        let fill = || {
+            let store = Store::open(&self.dir)?;
+            if let Some(backup) = backup {
+                store::import(&store, backup, &self.dir, Timestamp::now())?;
+            }
+            Ok(AppState::open(store, now())?)
+        };
+        fill().inspect_err(|_| {
+            // Nothing more can be done if this fails: both files are still in the folder.
+            let _ = store::put_back(&self.dir, &aside);
+        })
     }
 }
