@@ -9,7 +9,7 @@ use slint::{ComponentHandle, Model, SharedString};
 use super::{BackupReason, BackupRow, Bridge, Link, Notice, Prefs, Question, Section, View};
 use crate::app::{locale, rows};
 use crate::platform::{shell, window as platform_window};
-use crate::store::{self, Backup, BackupKind, ImportError, Store};
+use crate::store::{self, Backup, BackupKind, ImportError, Store, StoreError};
 
 const SOURCE: &str = "https://github.com/N4yun4/YuList";
 const RELEASES: &str = "https://github.com/N4yun4/YuList/releases";
@@ -73,12 +73,18 @@ impl Bridge {
     pub(super) fn export_to(&self, path: &Path) {
         let tasks = self.state.borrow().as_ref().map(|s| s.store().all());
         match tasks {
-            Some(Ok(tasks)) => match store::write_tasks(path, &tasks) {
+            Some(Ok(tasks)) => match store::export(path, &tasks) {
                 Ok(()) => self.report(Notice::TasksExported, tasks.len()),
                 Err(_) => self.show_notice(Notice::ExportFailed),
             },
             // Not the fault of the chosen file.
-            Some(Err(error)) => self.finish(Some(&error.into())),
+            Some(Err(error)) => {
+                if matches!(error, StoreError::Io(_)) && !self.reopen() {
+                    return;
+                }
+                self.show_notice(Notice::TasksUnreadable);
+                self.refresh();
+            }
             None => {}
         }
     }

@@ -64,6 +64,9 @@ export component Pressable inherits Rectangle {
     /// How far the focus ring stands out at the sides.
     in property <length> ring-gap;
     out property <bool> has-focus: scope.has-focus;
+    /// Like `has-focus`, but still true while the user is in another window: the keyboard comes back
+    /// here after that.
+    out property <bool> keeps-focus;
     out property <bool> has-hover: touch.has-hover;
     callback clicked();
 
@@ -85,6 +88,8 @@ export component Pressable inherits Rectangle {
         enabled: root.enabled;
         focus-on-click: false;
         focus-on-tab-navigation: root.tab-stop;
+        focus-gained => { root.keeps-focus = true; }
+        focus-lost(reason) => { root.keeps-focus = reason == FocusReason.window-activation; }
         key-pressed(event) => {
             if (event.text == Key.Return || event.text == Key.Space
                 || (root.opens-down && event.text == Key.DownArrow)) {

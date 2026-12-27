@@ -94,7 +94,7 @@ fn export_of(titles: &[&str]) -> (TempDir, PathBuf) {
     seed(dir.path(), Settings::default(), titles);
     let store = Store::open(dir.path()).unwrap();
     let path = dir.path().join("my tasks.json");
-    store::export(&store, &path).unwrap();
+    store::export(&path, &store.all().unwrap()).unwrap();
     (dir, path)
 }
 
@@ -793,6 +793,19 @@ fn a_backup_that_goes_does_not_take_the_keyboard_along() {
     ui.tick(ZonedDateTime::now().datetime());
     wait(Duration::from_millis(20));
     assert_eq!(backups_shown(&ui), 7);
+    press(&ui, Key::Escape);
+    assert!(!shown(&ui, "Back"));
+}
+
+#[test]
+fn a_backup_that_goes_while_the_user_is_elsewhere_does_not_either() {
+    let (_dir, ui) = on_the_oldest_backup(7);
+    set_active(&ui, true);
+    set_active(&ui, false);
+    ui.tick(ZonedDateTime::now().datetime());
+    wait(Duration::from_millis(20));
+    assert_eq!(backups_shown(&ui), 7);
+    set_active(&ui, true);
     press(&ui, Key::Escape);
     assert!(!shown(&ui, "Back"));
 }

@@ -7,7 +7,7 @@ export component Message inherits Rectangle {
     /// The button the keyboard is on is about to disappear.
     callback focus-lost();
     /// Whether one of its buttons has the keyboard. Stays true if that button is gone with it.
-    out property <bool> has-focus;
+    out property <bool> keeps-focus;
     height: max(40px * Theme.scale, line.preferred-height);
     border-radius: Theme.radius;
     border-width: 1px;
@@ -27,6 +27,7 @@ export component Message inherits Rectangle {
                 : App.notice == Notice.tasks-imported ? @tr("{n} task imported" | "{n} tasks imported" % App.notice-tasks)
                 : App.notice == Notice.tasks-restored ? @tr("{n} task restored" | "{n} tasks restored" % App.notice-tasks)
                 : App.notice == Notice.all-deleted ? @tr("{n} task deleted" | "{n} tasks deleted" % App.notice-tasks)
+                : App.notice == Notice.tasks-unreadable ? @tr("The tasks could not be read")
                 : App.notice == Notice.export-failed ? @tr("The file could not be written")
                 : App.notice == Notice.open-failed ? @tr("Windows could not open this")
                 : App.notice == Notice.autostart-refused ? @tr("Windows did not allow this change")
@@ -44,7 +45,7 @@ export component Message inherits Rectangle {
             alignment: center;
             if App.notice == Notice.task-deleted: TextButton {
                 label: @tr("Undo");
-                changed has-focus => { root.has-focus = self.has-focus; }
+                changed keeps-focus => { root.keeps-focus = self.keeps-focus; }
                 clicked => {
                     if (self.has-focus) { root.focus-lost(); }
                     App.undo();
@@ -52,7 +53,7 @@ export component Message inherits Rectangle {
             }
             if App.notice != Notice.task-deleted: IconButton {
                 label: @tr("Close");
-                changed has-focus => { root.has-focus = self.has-focus; }
+                changed keeps-focus => { root.keeps-focus = self.keeps-focus; }
                 icon: Icons.close;
                 clicked => {
                     if (self.has-focus) { root.focus-lost(); }

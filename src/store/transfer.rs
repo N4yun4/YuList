@@ -67,10 +67,6 @@ struct Export<'a> {
     tasks: &'a [Task],
 }
 
-pub fn export(store: &Store, path: &Path) -> Result<(), StoreError> {
-    write_tasks(path, &store.all()?)
-}
-
 /// Replaces every task with those in the file, after backing up the current ones.
 pub fn import(
     store: &Store,
@@ -102,7 +98,7 @@ pub fn daily_backup(store: &Store, dir: &Path, today: Date) -> Result<bool, Stor
         return Ok(false);
     }
     std::fs::create_dir_all(&folder)?;
-    write_tasks(&path, &tasks)?;
+    export(&path, &tasks)?;
     prune(&folder, today);
     Ok(true)
 }
@@ -225,11 +221,11 @@ fn safety_backup(
         }
         millis += 1;
     };
-    write_tasks(&path, &store.all()?)
+    export(&path, &store.all()?)
 }
 
 /// Writes an export through a temporary file, so the final name never holds half a document.
-pub fn write_tasks(path: &Path, tasks: &[Task]) -> Result<(), StoreError> {
+pub fn export(path: &Path, tasks: &[Task]) -> Result<(), StoreError> {
     let document = Export {
         app: APP,
         schema: SCHEMA,

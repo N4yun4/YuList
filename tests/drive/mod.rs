@@ -152,6 +152,12 @@ pub fn click(element: &ElementHandle) {
     element.mock_single_click(PointerEventButton::Left);
 }
 
+/// The user goes to another program, or comes back.
+pub fn set_active(ui: &Ui, active: bool) {
+    send(ui, WindowEvent::WindowActiveChanged(active));
+    wait(Duration::from_millis(20));
+}
+
 /// 960 shows the list and the details side by side; 720 lets the details cover the list.
 pub fn set_width(ui: &Ui, width: f32) {
     let size = slint::LogicalSize::new(width, 640.);

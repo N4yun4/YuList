@@ -13,5 +13,5 @@ pub use settings::{
 };
 pub use transfer::{
     Backup, BackupKind, ImportError, backups, check, daily_backup, export, import, put_back,
-    set_aside_corrupt, wipe, write_tasks,
+    set_aside_corrupt, wipe,
 };

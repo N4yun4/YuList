@@ -63,7 +63,7 @@ fn main() {
             store::daily_backup(app.store(), folder, day).unwrap();
         }
         let file = folder.join("tasks.json");
-        store::export(app.store(), &file).unwrap();
+        store::export(&file, &app.store().all().unwrap()).unwrap();
         let hours = |hours| Timestamp::now() - SignedDuration::from_hours(hours);
         store::import(app.store(), &file, folder, hours(30)).unwrap();
         store::wipe(app.store(), folder, hours(1)).unwrap();

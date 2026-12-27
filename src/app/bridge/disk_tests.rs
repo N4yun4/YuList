@@ -325,7 +325,7 @@ fn replace_failing_after(writes: u32, replace: &dyn Fn(&Ui), new: &[&str]) -> bo
     let dir = tempfile::tempdir().unwrap();
     seed(dir.path(), english(), &["a", "b"]);
     let store = Store::open(dir.path()).unwrap();
-    store::export(&store, &dir.path().join("two.json")).unwrap();
+    store::export(&dir.path().join("two.json"), &store.all().unwrap()).unwrap();
     store::daily_backup(&store, dir.path(), today()).unwrap();
     drop(store);
     let ui = open(dir.path());
@@ -452,6 +452,10 @@ fn an_export_that_cannot_read_the_tasks_does_not_blame_the_file() {
     assert!(!file.exists());
     disk::set_gone(false);
     click(&one(&ui, "Try again"));
+    assert!(
+        !shown(&ui, "The tasks could not be read"),
+        "they can be now"
+    );
     ui.export_to(&file);
     assert!(shown(&ui, "2 tasks exported"));
     assert_eq!(store::check(&file), Ok(2));
@@ -470,7 +474,8 @@ fn an_export_works_again_after_a_read_that_failed_once() {
     assert!(store.all().is_err());
     drop(state);
     ui.export_to(&file);
-    assert!(!shown(&ui, "The file could not be written"));
+    assert!(shown(&ui, "The tasks could not be read"));
+    assert!(!shown(&ui, NOT_SAVED));
     ui.export_to(&file);
     assert!(shown(&ui, "1 task exported"));
 }

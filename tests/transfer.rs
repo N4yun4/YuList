@@ -86,7 +86,7 @@ fn export_import_round_trip() {
     let before = store.all().unwrap();
     let path = dir.path().join("export.json");
     fs::write(&path, "an older export the user chose to overwrite").unwrap();
-    export(&store, &path).unwrap();
+    export(&path, &store.all().unwrap()).unwrap();
 
     let written: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
     assert_eq!(written["app"], "YuList");
@@ -107,7 +107,7 @@ fn export_does_not_touch_files_that_look_like_its_draft() {
     fs::write(folder.join("export.json.tmp"), "mine").unwrap();
     fs::write(folder.join("export.json.yulist-tmp"), "also mine").unwrap();
 
-    export(&store, &folder.join("export.json")).unwrap();
+    export(&folder.join("export.json"), &store.all().unwrap()).unwrap();
 
     assert_eq!(
         names(&folder),
@@ -124,7 +124,7 @@ fn failed_export_leaves_nothing_behind() {
     let target = dir.path().join("taken");
     fs::create_dir(&target).unwrap();
     let before = names(dir.path());
-    assert!(export(&store, &target).is_err());
+    assert!(export(&target, &store.all().unwrap()).is_err());
     assert_eq!(names(dir.path()), before);
 }
 
@@ -133,7 +133,7 @@ fn daily_backup_once_and_keeps_seven() {
     let (dir, store) = filled();
     let folder = dir.path().join("backups");
     let export_path = dir.path().join("export.json");
-    export(&store, &export_path).unwrap();
+    export(&export_path, &store.all().unwrap()).unwrap();
     import(&store, &export_path, dir.path(), now()).unwrap();
     let safety = names(&folder);
     assert_eq!(safety.len(), 1);
@@ -421,7 +421,7 @@ fn a_file_set_aside_can_be_put_back_over_an_unfinished_one() {
 fn check_accepts_what_import_accepts() {
     let (dir, store) = filled();
     let good = dir.path().join("good.json");
-    export(&store, &good).unwrap();
+    export(&good, &store.all().unwrap()).unwrap();
     assert_eq!(check(&good), Ok(2));
     let bad = write(dir.path(), "{}");
     assert_eq!(check(&bad), Err(ImportError::NotYuList));

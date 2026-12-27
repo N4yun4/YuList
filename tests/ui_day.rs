@@ -1032,19 +1032,47 @@ fn a_refused_close_shows_the_title_that_is_too_long() {
     );
 }
 
-#[test]
-fn a_message_that_leaves_by_itself_does_not_take_the_keyboard_along() {
-    let (_dir, ui) = start(&["a", "b"]);
+/// Two tasks, the first one deleted just now, and the keyboard on "Undo".
+fn on_undo() -> (tempfile::TempDir, Ui) {
+    let (dir, ui) = start(&["a", "b"]);
+    set_active(&ui, true);
     press(&ui, Key::DownArrow);
     press(&ui, Key::Delete);
     assert!(shown(&ui, "Task deleted"));
     // The field for a new task comes in between.
     press(&ui, Key::Tab);
     press(&ui, Key::Tab);
+    wait(Duration::from_millis(20));
+    (dir, ui)
+}
+
+#[test]
+fn a_message_that_leaves_by_itself_does_not_take_the_keyboard_along() {
+    let (_dir, ui) = on_undo();
     wait(Duration::from_millis(6100));
     assert!(!shown(&ui, "Task deleted"));
     press(&ui, Key::Space);
     assert!(checked(&ui, "b"), "back on the list");
     press_with(&ui, Key::Control, ',');
     assert!(shown(&ui, "Back"));
+}
+
+#[test]
+fn a_message_that_leaves_while_the_user_is_elsewhere_does_not_either() {
+    let (_dir, ui) = on_undo();
+    set_active(&ui, false);
+    wait(Duration::from_millis(6100));
+    assert!(!shown(&ui, "Task deleted"));
+    set_active(&ui, true);
+    press_with(&ui, Key::Control, ',');
+    assert!(shown(&ui, "Back"));
+}
+
+#[test]
+fn undo_keeps_the_keyboard_while_the_user_is_elsewhere() {
+    let (_dir, ui) = on_undo();
+    set_active(&ui, false);
+    set_active(&ui, true);
+    press(&ui, Key::Return);
+    assert_eq!(rows(&ui), ["a", "b"]);
 }

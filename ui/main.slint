@@ -168,7 +168,7 @@ export component MainWindow inherits Window {
                     width: min(self.preferred-width, self.room - 64px);
                     x: (self.room - self.width) / 2;
                     y: (self.on-day ? day.message-bottom : parent.height - 24px) - self.height;
-                    changed has-focus => { root.message-has-focus = self.has-focus; }
+                    changed keeps-focus => { root.message-has-focus = self.keeps-focus; }
                     focus-lost => { root.leave-message(); }
                 }
             }

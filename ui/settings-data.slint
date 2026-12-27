@@ -90,8 +90,8 @@ export component DataPage inherits VerticalLayout {
                             root.asked = backup.id;
                             Prefs.restore(i);
                         }
-                        changed has-focus => {
-                            if (self.has-focus) {
+                        changed keeps-focus => {
+                            if (self.keeps-focus) {
                                 Prefs.focused-backup = backup.id;
                             } else if (Prefs.focused-backup == backup.id) {
                                 Prefs.focused-backup = "";
