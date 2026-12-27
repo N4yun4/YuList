@@ -20,6 +20,8 @@ public static class Win {
 "@
 [void][Win]::SetProcessDpiAwarenessContext([IntPtr](-4))
 
+# Decimal, as in the README. PowerShell's own 1MB is 1,048,576 bytes.
+$mb = 1e6
 $root = Split-Path $PSScriptRoot
 $app = Join-Path $root 'target\release\yulist.exe'
 $seeder = Join-Path $root 'target\release\examples\seed.exe'
@@ -105,10 +107,10 @@ try {
     $os = Get-CimInstance Win32_OperatingSystem
     "Machine             : $((Get-CimInstance Win32_Processor).Name.Trim()), $($os.Caption) $($os.Version), display scale $($script:scale * 100)%"
     "Data                : $Tasks tasks, all on today, window 960 x 640"
-    'Exe size            : {0:N1} MB ({1:N0} bytes), target 20 MB or less' -f ((Get-Item $app).Length / 1MB), (Get-Item $app).Length
+    'Exe size            : {0:N1} MB ({1:N0} bytes), target 20 MB or less' -f ((Get-Item $app).Length / $mb), (Get-Item $app).Length
     "First start         : $($first.Milliseconds) ms"
     "Next $Starts starts      : median $median ms, worst $($times[-1]) ms, best $($times[0]) ms, target 500 ms or less"
-    'Private working set : {0:N1} MB, commit {1:N1} MB, {2} s after the first frame, target 40 MB or less' -f ($memory.WorkingSetPrivate / 1MB), ($memory.PrivateBytes / 1MB), (5 + $IdleSeconds)
+    'Private working set : {0:N1} MB, commit {1:N1} MB, {2} s after the first frame, target 40 MB or less' -f ($memory.WorkingSetPrivate / $mb), ($memory.PrivateBytes / $mb), (5 + $IdleSeconds)
     'Idle CPU            : {0:N2}% of one core over {1} s, target below 0.5%' -f $cpu, $IdleSeconds
     "Network             : $tcp TCP connections, $udp UDP endpoints"
 }

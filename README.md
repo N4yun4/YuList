@@ -71,17 +71,17 @@ and, if you no longer want your tasks, that folder.
 
 ## Size and speed
 
-Measured with `tools/measure.ps1` on 27 December 2026: AMD Ryzen 5 8645HS, Windows 11 (build
-26300), display scale 100%, 1,000 tasks on one day, window of 960 x 640, built with the GNU
-toolchain. A released exe is built with MSVC, so its numbers can differ somewhat.
+Measured three times with `tools/measure.ps1` on 27 December 2026: AMD Ryzen 5 8645HS, Windows
+11 (build 26300), display scale 100%, 1,000 tasks on one day, window of 960 x 640, built with the
+GNU toolchain. A released exe is built with MSVC, so its numbers can differ somewhat.
 
 | | Measured | Target |
 |---|---|---|
-| Exe size | 18.9 MB | 20 MB or less |
-| Start to first frame, median of 10 | about 90 ms | 500 ms or less |
-| First start right after building | 539 ms | 500 ms or less |
-| Private memory, 35 to 60 s after start | 3 to 6 MB | 40 MB or less |
-| CPU while idle | 0.00% to 0.23% of one core | below 0.5% |
+| Exe size | 15.2 MB | 20 MB or less |
+| Start to first frame, median of 10 | 82 to 108 ms | 500 ms or less |
+| First start right after building | 787 ms | 500 ms or less |
+| Private memory, 35 s after start | 6 to 7 MB | 40 MB or less |
+| CPU while idle | 0.00% of one core | below 0.5% |
 | Network connections | 0 | 0 |
 
 The first start of a new exe is slower, most likely because Windows' virus scanner reads it first.
