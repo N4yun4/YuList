@@ -1,7 +1,8 @@
 //! Handing things over to Windows: opening links and folders, and file dialogs.
 
+use std::ffi::OsString;
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf, Prefix};
 
 use windows_sys::Win32::UI::Shell::ShellExecuteW;
 use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
@@ -17,14 +18,8 @@ pub fn open(target: &str) -> io::Result<()> {
         && !target.chars().any(char::is_control);
     let (verb, file) = if link {
         ("open", wide(target))
-    } else if Path::new(target).is_dir() {
-        // The trailing separator and "explore" stop Windows from running a
-        // same-named program that sits next to the folder.
-        let mut folder = std::path::absolute(target)?.into_os_string();
-        folder.push("\\");
-        ("explore", wide(folder))
     } else {
-        return Err(io::ErrorKind::InvalidInput.into());
+        ("explore", wide(folder(target)?))
     };
     let verb = wide(verb);
     // SAFETY: both strings are NUL-terminated; the other arguments may be null.
@@ -46,6 +41,24 @@ pub fn open(target: &str) -> io::Result<()> {
     }
 }
 
+/// The argument that opens `target`, if it is an existing folder on a drive letter.
+fn folder(target: &str) -> io::Result<OsString> {
+    let refused = || io::Error::from(io::ErrorKind::InvalidInput);
+    // `absolute` does no I/O. The order matters: merely asking whether a UNC path
+    // is a folder connects to the server and can send it the user's credentials.
+    let path = std::path::absolute(target).map_err(|_| refused())?;
+    if !is_local_drive(&path) || !path.is_dir() {
+        return Err(refused());
+    }
+    // The trailing separator and "explore" stop Windows from running a
+    // same-named program that sits next to the folder.
+    let mut folder = path.into_os_string();
+    if !folder.as_encoded_bytes().ends_with(b"\\") {
+        folder.push("\\");
+    }
+    Ok(folder)
+}
+
 fn json_dialog() -> rfd::FileDialog {
     rfd::FileDialog::new().add_filter("JSON", &["json"])
 }
@@ -58,4 +71,43 @@ pub fn pick_save(default_name: &str) -> Option<PathBuf> {
 /// Blocks until the user answers: call from a worker thread.
 pub fn pick_open() -> Option<PathBuf> {
     json_dialog().pick_file()
+}
+
+fn is_local_drive(path: &Path) -> bool {
+    matches!(
+        path.components().next(),
+        Some(Component::Prefix(p)) if matches!(p.kind(), Prefix::Disk(_) | Prefix::VerbatimDisk(_))
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn folder_argument_ends_in_exactly_one_separator() {
+        let dir = tempfile::tempdir().unwrap();
+        let plain = dir.path().to_str().unwrap();
+        let expected = OsString::from(format!(r"{plain}\"));
+        assert_eq!(folder(plain).unwrap(), expected);
+        assert_eq!(folder(&format!(r"{plain}\")).unwrap(), expected);
+        assert_eq!(folder(r"C:\").unwrap(), OsString::from(r"C:\"));
+    }
+
+    // Pure path checks: nothing here touches the file system or the network.
+    #[test]
+    fn only_drive_letter_paths_are_local() {
+        for path in [r"C:\", r"C:\Users", r"\\?\C:\Users"] {
+            assert!(is_local_drive(Path::new(path)), "{path}");
+        }
+        for path in [
+            r"\\localhost\c$",
+            "//localhost/c$",
+            r"\\?\UNC\localhost\c$",
+            r"\\.\pipe\x",
+        ] {
+            let absolute = std::path::absolute(path).unwrap();
+            assert!(!is_local_drive(&absolute), "{path}");
+        }
+    }
 }

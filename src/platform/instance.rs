@@ -33,6 +33,7 @@ impl Drop for InstanceGuard {
 
 /// `None` means another instance holds `name`; its window has been brought forward.
 pub fn acquire(name: &str) -> Option<InstanceGuard> {
+    debug_assert!(!name.contains('\0'), "a NUL would cut the mutex name short");
     let name = wide(format!(r"Local\{name}"));
     // SAFETY: `name` is NUL-terminated and outlives the call; null attributes are allowed.
     let (handle, error) = unsafe {

@@ -29,6 +29,27 @@ fn autostart_round_trip() {
 }
 
 #[test]
+fn autostart_refuses_interior_nul() {
+    let value = RunValue(format!("YuList-test-nul-{}", std::process::id()));
+    let cut = format!("{}\0tail", value.0);
+
+    let error = autostart::set(&cut, Some(Path::new(r"C:\yulist.exe"))).unwrap_err();
+    assert_eq!(error.kind(), std::io::ErrorKind::InvalidInput);
+    let error = autostart::set(&value.0, Some(Path::new("C:\\yu\0list.exe"))).unwrap_err();
+    assert_eq!(error.kind(), std::io::ErrorKind::InvalidInput);
+    assert_eq!(autostart::get(&value.0), None);
+}
+
+#[test]
+fn autostart_reads_long_commands() {
+    let value = RunValue(format!("YuList-test-long-{}", std::process::id()));
+    let exe = format!(r"C:\{}\yulist.exe", "a".repeat(2000));
+
+    autostart::set(&value.0, Some(Path::new(&exe))).unwrap();
+    assert_eq!(autostart::get(&value.0), Some(format!("\"{exe}\"")));
+}
+
+#[test]
 fn second_instance_is_refused() {
     let name = format!("YuList-test-{}", std::process::id());
     let first = instance::acquire(&name);
@@ -51,6 +72,9 @@ fn shell_refuses_anything_but_folders_and_https() {
         "http://example.com",
         "file:///C:/Windows",
         "https://",
+        r"\\localhost\c$",
+        "//localhost/c$",
+        r"\\?\UNC\localhost\c$",
         file.to_str().unwrap(),
         missing.to_str().unwrap(),
     ] {
