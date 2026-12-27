@@ -139,6 +139,16 @@ export component DetailPanel inherits Rectangle {
             font-size: Theme.small-size;
             overflow: elide;
         }
+        if App.detail-is-target: Line {
+            label: @tr("Every day");
+            accessible-role: switch;
+            accessible-checkable: true;
+            accessible-checked: App.detail-daily;
+            icon: Icons.repeat;
+            text: @tr("Every day");
+            clicked => { App.toggle-daily(App.detail-id); }
+            Switch { on: App.detail-daily; }
+        }
         Line {
             label: @tr("Important");
             accessible-role: switch;

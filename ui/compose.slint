@@ -84,6 +84,16 @@ export component Composer inherits Rectangle {
                 y: date.height + 4px;
             }
         }
+        if App.draft-is-target: Line {
+            label: @tr("Every day");
+            accessible-role: switch;
+            accessible-checkable: true;
+            accessible-checked: App.draft-daily;
+            icon: Icons.repeat;
+            text: @tr("Every day");
+            clicked => { App.draft-daily = !App.draft-daily; }
+            Switch { on: App.draft-daily; }
+        }
         Line {
             label: @tr("Important");
             accessible-role: switch;

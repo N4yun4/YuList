@@ -96,6 +96,8 @@ impl Bridge {
                 app.set_detail_note(note);
             }
             app.set_detail_important(task.important);
+            app.set_detail_is_target(!matches!(task.period, Period::Day(_)));
+            app.set_detail_daily(task.is_daily());
             if let Some(state) = self.state.borrow().as_ref() {
                 let origin = task.origin.map(|origin| self.name_of(state, origin));
                 app.set_detail_date(self.name_of(state, task.period));

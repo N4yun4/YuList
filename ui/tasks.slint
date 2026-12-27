@@ -1,6 +1,6 @@
 import { App, TaskRow } from "app.slint";
 import {
-    Check, FocusRing, Icon, IconButton, Icons, ImportantDot, ListView, ScrollBar
+    Check, FocusRing, Icon, IconButton, Icons, ImportantDot, ListView, Meter, ScrollBar
 } from "components.slint";
 import { CalendarPopup } from "calendar.slint";
 import { TaskMenu } from "menu.slint";
@@ -24,13 +24,15 @@ component TaskLine inherits Rectangle {
     height: Theme.row-height;
     accessible-role: list-item;
     accessible-label: root.task.title;
-    accessible-description: root.task.important ? @tr("Important") : "";
+    property <string> progress: root.task.daily ? @tr("Ticked on {0} of {1} days", root.task.kept, root.task.span) : "";
+    accessible-description: !root.task.important ? root.progress
+        : root.task.daily ? @tr("Important") + ", " + root.progress : @tr("Important");
     accessible-item-index: root.index;
     accessible-item-selectable: true;
     accessible-item-selected: root.current;
     accessible-action-default => { root.open(); }
 
-    if root.hovered || root.focused: Icon {
+    if (root.hovered || root.focused) && !root.task.target: Icon {
         x: 7px;
         commands: Icons.grip;
     }
@@ -76,6 +78,26 @@ component TaskLine inherits Rectangle {
                     vertical-alignment: center;
                     overflow: elide;
                     accessible-role: none;
+                }
+                if root.task.daily: HorizontalLayout {
+                    horizontal-stretch: 0;
+                    spacing: 6px;
+                    padding-right: 10px;
+                    VerticalLayout {
+                        alignment: center;
+                        Meter {
+                            width: 44px * Theme.scale;
+                            done: root.task.kept;
+                            total: root.task.span;
+                        }
+                    }
+                    Text {
+                        text: root.task.kept + "/" + root.task.span;
+                        color: Theme.muted;
+                        font-size: Theme.small-size;
+                        vertical-alignment: center;
+                        accessible-role: none;
+                    }
                 }
                 if root.task.origin != "": Text {
                     text: @tr("Target of {}", root.task.origin);
@@ -205,7 +227,7 @@ export component TaskList inherits FocusScope {
         // Held down, these would go on with the next task.
         if (event.repeat && (event.text == Key.Space || event.text == Key.Delete)) { return accept; }
         if (event.text == Key.Space) {
-            App.toggle(App.tasks[App.current].id);
+            App.toggle(App.tasks[App.current].id, App.tasks[App.current].day);
             return accept;
         }
         if (event.text == Key.Return) {
@@ -237,7 +259,7 @@ export component TaskList inherits FocusScope {
                 grip-hover: i == root.strip-row && !strip.dragging;
                 dragged: strip.dragging && task.id == strip.drag-id;
                 open => { root.open(task.id, false); }
-                toggle => { App.toggle(task.id); }
+                toggle => { App.toggle(task.id, task.day); }
                 show-menu(x, y, ends) => { root.show-menu(i, x, y, ends); }
             }
         }
@@ -262,9 +284,10 @@ export component TaskList inherits FocusScope {
             y: 0;
             width: 24px;
             height: 100%;
-            mouse-cursor: root.strip-row >= 0 ? (self.dragging ? MouseCursor.grabbing : MouseCursor.grab) : MouseCursor.default;
+            mouse-cursor: root.strip-row >= 0 && !App.tasks[root.strip-row].target ? (self.dragging ? MouseCursor.grabbing : MouseCursor.grab) : MouseCursor.default;
             pointer-event(event) => {
-                if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left && root.strip-row >= 0) {
+                if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left && root.strip-row >= 0
+                    && !App.tasks[root.strip-row].target) {
                     self.drag-from = root.strip-row;
                     self.drag-id = App.tasks[self.drag-from].id;
                     self.drag-title = App.tasks[self.drag-from].title;
@@ -319,8 +342,8 @@ export component TaskList inherits FocusScope {
             x: root.menu-ends ? root.menu-x - self.width : root.menu-x;
             y: root.menu-y;
             important: root.menu-task.important;
-            can-move-up: root.menu-index > 0;
-            can-move-down: root.menu-index < root.menu-rows - 1;
+            can-move-up: root.menu-index > 0 && !root.menu-task.target;
+            can-move-down: root.menu-index < root.menu-rows - 1 && !App.tasks[root.menu-index + 1].target;
             open => { root.open(root.menu-task.id, true); }
             toggle-important => {
                 root.follow-menu();

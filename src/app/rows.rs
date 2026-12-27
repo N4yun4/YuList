@@ -3,7 +3,8 @@
 use slint::{Model, SharedString, VecModel};
 
 use super::bridge::{BackupRow, TaskRow};
-use crate::domain::{Period, Task};
+use super::state::Item;
+use crate::domain::Period;
 
 /// A row of a list, told apart from the others by its id.
 pub trait Row: Clone + PartialEq + 'static {
@@ -22,14 +23,28 @@ impl Row for BackupRow {
     }
 }
 
-/// `name` gives the name of the period that the task was a target of.
-pub fn row(task: &Task, name: impl Fn(Period) -> SharedString) -> TaskRow {
+/// `name` gives the name of the period that the task is or was a target of.
+pub fn row(item: &Item, name: impl Fn(Period) -> SharedString) -> TaskRow {
+    let task = &item.task;
+    let count = |number: usize| number.try_into().unwrap_or(i32::MAX);
+    let (kept, span) = item.kept.unwrap_or_default();
     TaskRow {
         id: slint::format!("{}", task.id),
         title: task.title.as_str().into(),
-        done: task.done_at.is_some(),
+        done: item.done,
         important: task.important,
-        origin: task.origin.map(name).unwrap_or_default(),
+        origin: match item.target {
+            true => name(task.period),
+            false => task.origin.map(name).unwrap_or_default(),
+        },
+        target: item.target,
+        daily: item.kept.is_some(),
+        kept: count(kept),
+        span: count(span),
+        day: item
+            .day
+            .map(|day| slint::format!("{day}"))
+            .unwrap_or_default(),
     }
 }
 

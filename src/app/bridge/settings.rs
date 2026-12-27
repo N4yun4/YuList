@@ -144,11 +144,16 @@ impl Bridge {
         self.ask(Question::Reset, "", 0, None);
     }
 
-    /// The place of the window is remembered, not chosen, so it stays.
+    pub(super) fn toggle_sidebar(&self) {
+        self.change_settings(|settings| settings.sidebar_closed = !settings.sidebar_closed);
+    }
+
+    /// The place of the window and the sidebar are remembered, not chosen, so they stay.
     pub(super) fn reset_settings(&self) {
         self.change_settings(|settings| {
             *settings = Settings {
                 window: settings.window,
+                sidebar_closed: settings.sidebar_closed,
                 ..Settings::default()
             };
         });

@@ -221,6 +221,7 @@ fn parse(bytes: &[u8]) -> Result<Vec<Task>, ImportError> {
             && clean_title(&task.title).is_ok_and(|title| title == task.title)
             && valid_period(task.period)
             && task.origin.is_none_or(valid_period)
+            && task.ticks.is_sorted_by(|a, b| a < b)
     });
     if valid {
         Ok(tasks)

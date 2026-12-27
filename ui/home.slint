@@ -1,4 +1,4 @@
-import { App, Figure, TaskRow, View } from "app.slint";
+import { App, Cell, Figure, TaskRow, View } from "app.slint";
 import { Check, Icon, Icons, ImportantDot, Meter, Pressable } from "components.slint";
 import { Theme } from "theme.slint";
 
@@ -54,10 +54,10 @@ component NextTask inherits Pressable {
             accessible-label: root.task.title;
             accessible-checkable: true;
             accessible-checked: root.task.done;
-            accessible-action-default => { App.toggle(root.task.id); }
+            accessible-action-default => { App.toggle(root.task.id, root.task.day); }
             touch := TouchArea {
                 mouse-cursor: pointer;
-                clicked => { App.toggle(root.task.id); }
+                clicked => { App.toggle(root.task.id, root.task.day); }
             }
             Check {
                 done: root.task.done;
@@ -124,14 +124,121 @@ component Capsule inherits Pressable {
     }
 }
 
+/// One day of the chart: how much there is, and how much of it is done.
+component DayBar inherits Pressable {
+    in property <Cell> day;
+    in property <string> name;
+    in property <int> peak;
+    property <length> room: self.height - 20px * Theme.scale;
+    property <length> full: root.peak == 0 ? 0px : max(6px, root.room * root.day.total / root.peak);
+    tab-stop: false;
+    label: root.day.label;
+    accessible-description: root.day.total == 0 ? @tr("No tasks")
+        : @tr("{0} of {1} done", root.day.done, root.day.total);
+    clicked => { App.open-day(root.day.key); }
+    Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: root.room - self.height;
+        width: min(22px * Theme.scale, parent.width - 6px);
+        height: root.day.total == 0 ? 2px : root.full;
+        border-radius: root.day.total == 0 ? 1px : 4px;
+        background: Theme.fill-over;
+        Rectangle {
+            y: parent.height - self.height;
+            height: root.day.done == 0 ? 0px : max(6px, parent.height * root.day.done / root.day.total);
+            border-radius: 4px;
+            background: Theme.accent;
+            animate height { duration: Theme.motion; easing: ease-out; }
+        }
+    }
+    Text {
+        y: root.room + 2px;
+        width: 100%;
+        height: 18px * Theme.scale;
+        text: root.name;
+        color: root.day.today ? Theme.accent : Theme.muted;
+        font-size: 11px * Theme.scale;
+        font-weight: root.day.today ? 700 : 400;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        overflow: elide;
+        accessible-role: none;
+    }
+}
+
+/// The days of this week next to each other. The line above tells of the day under the pointer.
+component WeekChart inherits Rectangle {
+    property <int> pointed: -1;
+    property <Figure> shown: root.pointed < 0 ? App.days-figure
+        : { done: App.days[root.pointed].done, total: App.days[root.pointed].total };
+    accessible-role: groupbox;
+    accessible-label: @tr("This week");
+    accessible-description: App.days-figure.total == 0 ? @tr("No tasks")
+        : @tr("{0} of {1} done", App.days-figure.done, App.days-figure.total);
+    HorizontalLayout {
+        x: 14px;
+        y: 10px;
+        width: parent.width - 28px;
+        height: 20px * Theme.scale;
+        spacing: 8px;
+        Text {
+            horizontal-stretch: 1;
+            preferred-width: 0px;
+            text: root.pointed < 0 ? @tr("This week") : App.days[root.pointed].weekday;
+            color: Theme.text;
+            font-size: 13px * Theme.scale;
+            font-weight: 600;
+            vertical-alignment: center;
+            overflow: elide;
+            accessible-role: none;
+        }
+        Text {
+            text: root.shown.total == 0 ? @tr("No tasks") : @tr("{0} of {1} done", root.shown.done, root.shown.total);
+            color: Theme.muted;
+            font-size: Theme.small-size;
+            vertical-alignment: center;
+            accessible-role: none;
+        }
+    }
+    bars := HorizontalLayout {
+        x: 10px;
+        y: 20px * Theme.scale + 18px;
+        width: parent.width - 20px;
+        height: parent.height - self.y - 8px;
+        for day[i] in App.days: DayBar {
+            horizontal-stretch: 1;
+            preferred-width: 0px;
+            day: day;
+            name: App.weekdays[i];
+            peak: App.days-peak;
+            property <bool> over: self.has-hover;
+            changed over => {
+                if (self.over) { root.pointed = i; } else if (root.pointed == i) { root.pointed = -1; }
+            }
+        }
+    }
+}
+
+component SkyCard inherits Rectangle {
+    border-radius: 14px;
+    background: Theme.sky-card;
+    drop-shadow-blur: 24px;
+    drop-shadow-offset-y: 8px;
+    drop-shadow-color: Theme.shadow;
+}
+
 /// The first page: the time, what comes next, and how far everything is.
 export component HomeView inherits Rectangle {
     callback open(id: string);
     property <bool> roomy: self.height >= 400px * Theme.scale;
+    property <bool> with-next: App.next.length > 0;
+    property <length> cards-width: min((root.with-next ? 700px : 380px) * Theme.scale, root.width - 48px);
+    property <length> card-width: root.with-next ? (root.cards-width - 14px) / 2 : root.cards-width;
+    property <length> card-height: 3 * 34px * Theme.scale + 40px;
     property <bool> with-meters: self.width >= 620px * Theme.scale;
 
     head := VerticalLayout {
-        y: root.height * (App.next.length > 0 && root.roomy ? 0.2 : 0.33);
+        y: root.height * (root.roomy ? 0.2 : 0.33);
         width: 100%;
         height: self.preferred-height;
         spacing: 14px;
@@ -158,22 +265,28 @@ export component HomeView inherits Rectangle {
             }
         }
     }
-    if App.next.length > 0 && root.roomy: Rectangle {
+    if root.roomy && root.with-next: SkyCard {
+        x: (parent.width - root.cards-width) / 2;
         y: head.y + head.height + 30px * Theme.scale;
-        width: min(420px * Theme.scale, parent.width - 48px);
-        height: rows.preferred-height;
-        border-radius: 14px;
-        background: Theme.sky-card;
-        drop-shadow-blur: 24px;
-        drop-shadow-offset-y: 8px;
-        drop-shadow-color: Theme.shadow;
-        rows := VerticalLayout {
+        width: root.card-width;
+        height: root.card-height;
+        VerticalLayout {
             padding: 6px;
+            // As far down as the title of the chart beside it.
+            padding-top: 10px;
+            alignment: start;
             for task in App.next: NextTask {
                 task: task;
                 clicked => { root.open(task.id); }
             }
         }
+    }
+    if root.roomy: SkyCard {
+        x: (parent.width + root.cards-width) / 2 - self.width;
+        y: head.y + head.height + 30px * Theme.scale;
+        width: root.card-width;
+        height: root.card-height;
+        WeekChart { }
     }
     foot := HorizontalLayout {
         y: parent.height - self.height - 22px;

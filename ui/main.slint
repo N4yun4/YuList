@@ -1,7 +1,7 @@
 import { Palette } from "std-widgets.slint";
 import { App, Notice, StartProblem, TitleIssue, View } from "app.slint";
 import { Ghost } from "board.slint";
-import { Sidebar, WindowButtons } from "frame.slint";
+import { Sidebar, SidebarButtons, WindowButtons } from "frame.slint";
 import { Message } from "message.slint";
 import { PageView } from "page.slint";
 import { Prefs, Question } from "prefs.slint";
@@ -31,7 +31,8 @@ export component MainWindow inherits Window {
     property <bool> in-settings: App.view == View.settings;
     /// The glass around the page.
     property <length> edge: 8px;
-    property <length> side: 208px * max(1, Theme.scale);
+    property <bool> side-hidden: App.sidebar-closed && !root.in-settings;
+    property <length> side: root.side-hidden ? root.edge : 208px * max(1, Theme.scale);
 
     title: "YuList";
     icon: @image-url("../assets/icon.png");
@@ -67,6 +68,11 @@ export component MainWindow inherits Window {
         } else {
             page.focus-list();
         }
+    }
+    function toggle-sidebar() {
+        App.toggle-sidebar();
+        // The button that was pressed is gone, and shortcuts need something focused.
+        keys.focus();
     }
     function toggle-maximized() {
         root.maximized = !root.maximized;
@@ -109,6 +115,12 @@ export component MainWindow inherits Window {
             if (event.modifiers.control && !event.modifiers.alt && !event.modifiers.shift) {
                 if (event.text == "n" || event.text == "N") {
                     page.focus-add();
+                    return accept;
+                }
+                if (event.text == "b" || event.text == "B") {
+                    App.toggle-sidebar();
+                    if (!App.sidebar-closed || App.popup-open) { return accept; }
+                    keys.focus();
                     return accept;
                 }
                 if (event.text == "t" || event.text == "T") {
@@ -179,9 +191,10 @@ export component MainWindow inherits Window {
 
         Rectangle {
             visible: root.ready;
-            if !root.in-settings: Sidebar {
+            if !root.in-settings && !root.side-hidden: Sidebar {
                 x: 0;
                 width: root.side;
+                hide => { root.toggle-sidebar(); }
                 title-double-clicked => { root.toggle-maximized(); }
             }
             if root.in-settings: SettingsNav {
@@ -207,6 +220,13 @@ export component MainWindow inherits Window {
                     visible: !root.in-settings;
                     buttons: 116px;
                     rest => { keys.focus(); }
+                }
+                if root.side-hidden: SidebarButtons {
+                    x: 10px;
+                    y: 7px;
+                    height: 30px;
+                    ink: App.view == View.home ? Theme.on-sky : Theme.text;
+                    open => { root.toggle-sidebar(); }
                 }
                 settings := SettingsView { open: root.in-settings; }
                 if App.notice != Notice.none: Message {

@@ -25,6 +25,8 @@ fn main() -> Result<(), StoreError> {
             done_at: None,
             period: Period::Day(jiff::civil::date(2027, 1, 1)),
             origin: None,
+            daily: false,
+            ticks: Vec::new(),
             order: 0,
             created_at: Timestamp::UNIX_EPOCH,
         })])?;

@@ -25,7 +25,10 @@ impl Bridge {
         let unfinished = self.ui(|_, app| !app.get_draft_note().trim().is_empty());
         if !unfinished || self.draft.get().is_none() {
             self.draft.set(self.page_target());
-            self.ui(|_, app| app.set_draft_important(false));
+            self.ui(|_, app| {
+                app.set_draft_important(false);
+                app.set_draft_daily(false);
+            });
         }
         if self.draft.get().is_some() {
             self.show_draft();
@@ -64,6 +67,7 @@ impl Bridge {
         self.ui(|_, app| {
             app.set_draft_when(when.unwrap_or(When::Other));
             app.set_draft_date(self.name_of(state, period));
+            app.set_draft_is_target(!matches!(period, Period::Day(_)));
         });
     }
 
@@ -73,6 +77,7 @@ impl Bridge {
             app.set_add_title("".into());
             app.set_draft_note("".into());
             app.set_draft_important(false);
+            app.set_draft_daily(false);
         });
     }
 
@@ -81,17 +86,16 @@ impl Bridge {
         let Some(period) = self.draft.get() else {
             return -1;
         };
-        let (title, note, important) = self.ui(|_, app| {
+        let (title, note, marks) = self.ui(|_, app| {
             (
                 app.get_add_title(),
                 app.get_draft_note(),
-                app.get_draft_important(),
+                [app.get_draft_important(), app.get_draft_daily()],
             )
         });
         let note = note.trim_end();
-        let add = |state: &mut AppState| {
-            state.add_with(&title, note, important, period, Timestamp::now())
-        };
+        let add =
+            |state: &mut AppState| state.add_with(&title, note, marks, period, Timestamp::now());
         let id = match self.act(add) {
             Some(Ok(id)) => id,
             Some(Err(ActionError::Title(error))) => {

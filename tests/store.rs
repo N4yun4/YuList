@@ -13,6 +13,8 @@ const TASKS: TableDefinition<u64, &[u8]> = TableDefinition::new("tasks");
 
 fn task(id: u64, day: i8, order: i64) -> Task {
     Task {
+        daily: false,
+        ticks: Vec::new(),
         id,
         title: format!("task {id}"),
         note: "note".into(),
@@ -277,6 +279,7 @@ fn settings_round_trip() {
     assert_eq!(store.settings(), Ok(Settings::default()));
 
     let settings = Settings {
+        sidebar_closed: true,
         language: Some("id".into()),
         first_day: FirstDay::Saturday,
         first_page: Page::Week,

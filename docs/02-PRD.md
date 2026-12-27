@@ -70,6 +70,13 @@ Tugas bulan bisa **diturunkan** ke minggu atau hari dengan drag atau menu. Tugas
 - Drag target ke tanggal untuk menurunkannya.
 - Urutan di dalam sel: tugas penting, tugas biasa, lalu tugas berulang.
 
+**F16. Target di Hari dan Minggu**
+- Target minggu dan bulan juga tampil di tampilan Hari, dan target bulan di kartu "Minggu ini". Semuanya bisa dicentang di sana.
+- Target biasa dicentang sekali. Setelah selesai, ia hanya tampil di hari ia diselesaikan. Ia tidak ikut dihitung di angka hari.
+- Target dengan sakelar "Setiap hari" punya centang sendiri per tanggal, ikut dihitung di angka hari, dan menampilkan jumlah hari yang sudah dijalankan, misalnya "5/31". Di Minggu ia tampil di setiap kartu hari.
+- Di hari, target tidak bisa diurutkan. Urutannya mengikuti halaman asalnya.
+- Sel kalender di tampilan Bulan hanya memuat tugas hari itu, tanpa target.
+
 **F5. Tugas berulang**
 - Pola: setiap hari, hari tertentu dalam seminggu, atau tanggal tertentu setiap bulan. Tanggal akhir opsional.
 - Tanggal 29 sampai 31 jatuh ke hari terakhir pada bulan yang lebih pendek.
@@ -155,6 +162,8 @@ Pilihan lain menyusul bersama fiturnya: bagian "Belum selesai" (M3), serta pengi
 - Halaman pertama: jam, tanggal, tiga tugas terbuka berikutnya hari ini, dan kemajuan hari, target minggu, dan target bulan.
 - Tugas bisa dicentang di sana. Klik tugas membukanya di tampilan Hari, dan klik angka kemajuan membuka tampilannya.
 - Tugas baru dari Beranda masuk ke hari ini.
+- Grafik minggu ini: satu batang per hari, tinggi untuk jumlah tugas dan bagian berwarna untuk yang selesai. Klik batang membuka hari itu.
+- Sidebar bisa disembunyikan. Tombol untuk membukanya lagi ada di kiri atas halaman, dan pilihannya diingat.
 
 ### Sebaiknya ada, dikerjakan setelah fitur wajib
 
@@ -292,6 +301,7 @@ Jendela adalah satu lembar kaca berwarna. Halaman, kartu, dan tombol ada di atas
 | `Ctrl+0` | Beranda |
 | `Ctrl+1` / `2` / `3` / `4` | Hari / Minggu / Bulan / Ringkasan (mulai M4) |
 | `Ctrl+T` | Kembali ke hari ini |
+| `Ctrl+B` | Tampilkan atau sembunyikan sidebar |
 | `Ctrl+,` | Setelan |
 | `Alt+←` / `→` | Periode sebelumnya / berikutnya |
 | `↑` / `↓` | Pilih tugas |

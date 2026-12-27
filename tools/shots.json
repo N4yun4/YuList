@@ -26,7 +26,8 @@
       {"title": "Call grandma", "period": "Week", "done": true},
       {"title": "Finish chapter 3", "period": "Month", "important": true},
       {"title": "Have the scooter serviced", "period": "Month"},
-      {"title": "Pay the tuition fee", "period": "Month", "done": true}
+      {"title": "Pay the tuition fee", "period": "Month", "done": true},
+      {"title": "Push-ups, 10 times", "period": "Month", "daily": true, "ticked": [-1, -2, -4, -5, -6]}
     ],
     "id": [
       {"title": "Kumpulkan laporan praktikum", "important": true, "note": "Halaman terakhir ditandatangani dulu.\nTata usaha tutup pukul 16.00."},
@@ -54,7 +55,8 @@
       {"title": "Telepon nenek", "period": "Week", "done": true},
       {"title": "Selesaikan bab 3", "period": "Month", "important": true},
       {"title": "Servis motor besar", "period": "Month"},
-      {"title": "Bayar UKT", "period": "Month", "done": true}
+      {"title": "Bayar UKT", "period": "Month", "done": true},
+      {"title": "Push up 10x", "period": "Month", "daily": true, "ticked": [-1, -2, -4, -5, -6]}
     ]
   },
   "shots": [
@@ -132,6 +134,10 @@
     {"name": "form-calendar-en", "tasks": "en", "size": [1120, 720], "settings": {"language": "en", "theme": "Light", "first_day": "Monday", "first_page": "Day"}, "steps": ["click 462 26", "wait 200", "key Tab", "key Tab", "key Tab", "key Tab", "key Tab", "key Enter"]},
     {"name": "form-calendar-small-id", "tasks": "id", "size": [760, 520], "settings": {"language": "id", "theme": "Dark", "first_day": "Monday", "first_page": "Day"}, "steps": ["click 376 26", "wait 200", "key Tab", "key Tab", "key Tab", "key Tab", "key Tab", "key Enter"]},
     {"name": "form-error-large-id", "tasks": "id", "size": [760, 520], "settings": {"language": "id", "theme": "Light", "first_day": "Monday", "first_page": "Day", "text_size": "Large"}, "steps": ["click 400 30", "wait 200", "key Enter"]},
-    {"name": "form-added-en", "tasks": "en", "size": [1120, 720], "settings": {"language": "en", "theme": "Light", "first_day": "Monday", "first_page": "Day"}, "steps": ["click 462 26", "wait 200", "text call mum", "key Tab", "key Tab", "key Tab", "key Tab", "key Space", "wait 100", "key Tab", "key Tab", "key Tab", "key Tab", "key Tab", "key Enter"]}
+    {"name": "form-added-en", "tasks": "en", "size": [1120, 720], "settings": {"language": "en", "theme": "Light", "first_day": "Monday", "first_page": "Day"}, "steps": ["click 462 26", "wait 200", "text call mum", "key Tab", "key Tab", "key Tab", "key Tab", "key Space", "wait 100", "key Tab", "key Tab", "key Tab", "key Tab", "key Tab", "key Enter"]},
+    {"name": "closed-home-en-dark", "tasks": "en", "size": [1120, 720], "settings": {"language": "en", "theme": "Dark", "first_day": "Monday", "first_page": "Home", "sidebar_closed": true}},
+    {"name": "closed-day-id", "tasks": "id", "size": [1120, 720], "settings": {"language": "id", "theme": "Light", "first_day": "Monday", "first_page": "Day", "sidebar_closed": true}},
+    {"name": "closed-week-id-dark", "tasks": "id", "size": [760, 520], "settings": {"language": "id", "theme": "Dark", "first_day": "Monday", "first_page": "Week", "sidebar_closed": true}},
+    {"name": "closed-month-en-large", "tasks": "en", "size": [760, 520], "settings": {"language": "en", "theme": "Light", "first_day": "Monday", "first_page": "Month", "sidebar_closed": true, "text_size": "Large"}}
   ]
 }

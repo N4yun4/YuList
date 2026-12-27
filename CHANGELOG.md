@@ -12,7 +12,15 @@ section of a version as its release notes.
 - Month view: a calendar with the tasks of each day, and the targets of the month beside it.
 - Targets for a week or a month. Drag one onto a day when you take it up, or use "Move to…" in its
   menu. The task keeps a note of where it came from, and can go back to a whole week or month.
-- Home page: the time, the next three tasks of today, and how far the day and the targets are.
+- Targets are shown on the pages below their own as well: those of the week and the month on each
+  day, and those of the month in the week. They can be ticked there. Once done, a target is only
+  shown on the day it was done.
+- Daily targets: with "Every day" on, a target is ticked anew on each day of its week or month, such
+  as ten push-ups a day. It shows on how many days it was ticked so far.
+- Home page: the time, the next three tasks of today, and how far the day and the targets are. A
+  chart shows how much there is on each day of this week, and how much of it is done. Click a bar to
+  open its day.
+- The sidebar can be hidden, with the button at its top or `Ctrl+B`. It stays that way the next time.
 - The + button opens a form for everything about a new task: today, tomorrow, this week, this month
   or any date, whether it is important, and a note. Typing a title and pressing `Enter` still adds
   a task without it. A task that goes to another page is confirmed with a message that can undo it.

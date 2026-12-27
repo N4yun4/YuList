@@ -87,7 +87,9 @@ component SlimLine inherits Rectangle {
     background: root.hovered || root.current ? Theme.fill : transparent;
     accessible-role: list-item;
     accessible-label: root.task.title;
-    accessible-description: root.task.important ? @tr("Important") : "";
+    property <string> progress: root.task.daily ? @tr("Ticked on {0} of {1} days", root.task.kept, root.task.span) : "";
+    accessible-description: !root.task.important ? root.progress
+        : root.task.daily ? @tr("Important") + ", " + root.progress : @tr("Important");
     accessible-item-index: root.index;
     accessible-item-selectable: true;
     accessible-item-selected: root.current;
@@ -108,7 +110,7 @@ component SlimLine inherits Rectangle {
     }
     Text {
         x: 28px * Theme.scale;
-        width: parent.width - self.x - (root.task.important ? 18px : 6px);
+        width: parent.width - self.x - (root.task.important ? 18px : 6px) - (root.task.daily ? kept.width + 4px : 0px);
         height: 100%;
         text: root.task.title;
         font-family: App.font-for(root.task.title);
@@ -116,6 +118,16 @@ component SlimLine inherits Rectangle {
         color: root.task.done ? Theme.muted : Theme.text;
         vertical-alignment: center;
         overflow: elide;
+        accessible-role: none;
+    }
+    kept := Text {
+        visible: root.task.daily;
+        x: parent.width - self.width - (root.task.important ? 18px : 7px);
+        height: 100%;
+        text: root.task.kept + "/" + root.task.span;
+        font-size: 11px * Theme.scale;
+        color: Theme.muted;
+        vertical-alignment: center;
         accessible-role: none;
     }
     if root.task.important: ImportantDot {
@@ -164,13 +176,13 @@ export component SlimList inherits Rectangle {
             hovered: i == root.hover-row || (strip.dragging && task.id == strip.id);
             tick-hovered: i == root.hover-row && strip.mouse-x < 28px * Theme.scale;
             open => { root.open(task.id); }
-            toggle => { App.toggle(task.id); }
+            toggle => { App.toggle(task.id, task.day); }
         }
     }
     strip := TouchArea {
         in-out property <bool> dragging;
         in-out property <string> id;
-        property <int> from: -1;
+        out property <int> from: -1;
         property <length> down-x;
         property <length> down-y;
         property <int> gap: clamp(round((self.mouse-y - list.content-y) / Theme.slim-height), 0, root.tasks.length);
@@ -184,7 +196,8 @@ export component SlimList inherits Rectangle {
             { x: self.absolute-position.x + self.mouse-x, y: self.absolute-position.y + self.mouse-y }
         }
         moved => {
-            if (self.pressed && self.from >= 0 && !self.dragging
+            // A daily target is on every day already.
+            if (self.pressed && self.from >= 0 && !self.dragging && !root.tasks[self.from].daily
                 && (abs(self.mouse-x - self.down-x) > 4px || abs(self.mouse-y - self.down-y) > 4px)) {
                 self.dragging = true;
                 Drag.start(root.tasks[self.from].title);
@@ -211,7 +224,9 @@ export component SlimList inherits Rectangle {
             } else if (event.kind == PointerEventKind.up && event.button == PointerEventButton.left) {
                 if (self.dragging) {
                     if (Drag.at-home) {
-                        App.move(self.id, self.gap > self.from ? self.gap - 1 : self.gap);
+                        if (!root.tasks[self.from].target) {
+                            App.move(self.id, self.gap > self.from ? self.gap - 1 : self.gap);
+                        }
                     } else {
                         root.dropped(self.id);
                     }
@@ -222,7 +237,7 @@ export component SlimList inherits Rectangle {
                 } else if (self.from == root.row-at(self.mouse-y)) {
                     Drag.clicked(self.id, self.place());
                     if (self.mouse-x < 28px * Theme.scale) {
-                        App.toggle(self.id);
+                        App.toggle(self.id, root.tasks[self.from].day);
                     } else {
                         root.open(self.id);
                     }
@@ -231,7 +246,7 @@ export component SlimList inherits Rectangle {
             }
         }
     }
-    if strip.dragging && Drag.at-home: Rectangle {
+    if strip.dragging && Drag.at-home && !root.tasks[strip.from].target: Rectangle {
         x: 6px;
         y: clamp(list.content-y + strip.gap * Theme.slim-height - 1px, 0px, parent.height - 2px);
         width: parent.width - 12px;
@@ -308,7 +323,7 @@ export component TaskKeys inherits FocusScope {
         if (App.current < 0) { return reject; }
         // Held down, these would go on with the next task.
         if (event.repeat && (event.text == Key.Space || event.text == Key.Delete)) { return accept; }
-        if (event.text == Key.Space) { App.toggle(root.tasks[App.current].id); return accept; }
+        if (event.text == Key.Space) { App.toggle(root.tasks[App.current].id, root.tasks[App.current].day); return accept; }
         if (event.text == Key.Return) { root.open(root.tasks[App.current].id); return accept; }
         if (event.text == Key.Delete) { App.delete(root.tasks[App.current].id); return accept; }
         if (event.text == Key.Menu || (event.text == Key.F10 && event.modifiers.shift)) {
@@ -328,8 +343,8 @@ export component TaskKeys inherits FocusScope {
         x: root.menu-x;
         y: root.menu-y;
         important: root.menu-task.important;
-        can-move-up: root.menu-row > 0;
-        can-move-down: root.menu-row < root.menu-rows - 1;
+        can-move-up: root.menu-row > 0 && !root.menu-task.target;
+        can-move-down: root.menu-row < root.menu-rows - 1 && !root.tasks[root.menu-row + 1].target;
         open => { root.open(root.menu-task.id); }
         toggle-important => { App.toggle-important(root.menu-task.id); }
         move-to => {

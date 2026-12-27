@@ -24,15 +24,20 @@ Tombol + membuka formulir tugas baru:
 
 ## Yang bisa dilakukan
 
-- **Beranda.** Jam, tugas berikutnya hari ini, dan kemajuan hari, minggu, dan bulan.
+- **Beranda.** Jam, tugas berikutnya hari ini, grafik minggu ini, serta kemajuan hari, minggu, dan
+  bulan.
 - **Minggu dan Bulan.** Tugas setiap hari dalam sekali lihat, ditambah target untuk satu minggu atau
   satu bulan. Seret target ke sebuah tanggal saat mulai dikerjakan.
+- **Target di setiap hari.** Target minggu dan bulan juga tampil di hari-harinya dan bisa dicentang
+  di sana. Nyalakan "Setiap hari" untuk target seperti "Push up 10x": target itu dicentang ulang
+  setiap hari, dan terlihat sudah berapa hari dijalankan.
 - **Tampilan Hari.** Daftar tugas satu tanggal beserta jumlah yang sudah selesai. Tugas bisa
   ditambah, diubah, ditandai selesai, ditandai penting, dihapus, diurutkan, diberi catatan, atau
   dipindah ke tanggal lain.
 - **Tugas baru.** Ketik judul di kolom atas lalu tekan `Enter`. Tombol + di sampingnya, atau
   `Ctrl+Shift+N`, membuka formulir untuk memilih tanggal, minggu, atau bulan, menulis catatan, dan
   menandai tugas penting.
+- **Ruang.** Sembunyikan bilah sisi lewat tombolnya atau `Ctrl+B`.
 - **Urungkan.** Perubahan terakhir bisa dibatalkan dengan `Ctrl+Z`. Setelah menghapus tugas,
   tombol "Urungkan" juga muncul selama 6 detik.
 - **Setelan.** Tema, enam pilihan warna untuk seluruh jendela, ukuran teks, kerapatan daftar, animasi, hari pertama pekan, jam
@@ -92,17 +97,17 @@ exe-nya dan, kalau tugasmu sudah tidak diperlukan, folder tadi.
 
 ## Ukuran dan kecepatan
 
-Diukur dua kali dengan `tools/measure.ps1` pada 28 Desember 2026: AMD Ryzen 5 8645HS, Windows
+Diukur dengan `tools/measure.ps1` pada 28 Desember 2026: AMD Ryzen 5 8645HS, Windows
 11 (build 26300), skala layar 100%, 1.000 tugas pada satu tanggal, jendela 1120 x 720, dibangun
 dengan toolchain GNU. Exe rilis dibangun dengan MSVC, jadi angkanya bisa sedikit berbeda.
 
 | | Hasil ukur | Target |
 |---|---|---|
-| Ukuran exe | 17,1 MB | paling besar 20 MB |
-| Dari dibuka sampai gambar pertama, median 10 kali | 124 dan 125 ms | paling lama 500 ms |
-| Buka pertama kali setelah dibangun | 542 ms | paling lama 500 ms |
-| Memori pribadi, 35 detik setelah dibuka | 7,6 sampai 7,7 MB | paling besar 40 MB |
-| Pindah halaman, dengan 10.000 tugas | 15 sampai 22 ms | paling lama 50 ms |
+| Ukuran exe | 17,4 MB | paling besar 20 MB |
+| Dari dibuka sampai gambar pertama, median 8 kali | 124 ms | paling lama 500 ms |
+| Buka pertama kali setelah dibangun | 603 ms | paling lama 500 ms |
+| Memori pribadi, 25 detik setelah dibuka | 8,0 MB | paling besar 40 MB |
+| Pindah halaman, dengan 10.000 tugas | 16 sampai 20 ms | paling lama 50 ms |
 | CPU saat diam | 0,00% satu core | di bawah 0,5% |
 | Koneksi jaringan | 0 | 0 |
 

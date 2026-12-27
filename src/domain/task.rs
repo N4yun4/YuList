@@ -1,4 +1,5 @@
 use jiff::Timestamp;
+use jiff::civil::Date;
 use serde::{Deserialize, Serialize};
 
 use super::Period;
@@ -19,6 +20,28 @@ pub struct Task {
     pub origin: Option<Period>,
     pub order: i64,
     pub created_at: Timestamp,
+    /// A target that is ticked anew on every day of its week or month.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub daily: bool,
+    /// The days it was ticked on, the earliest first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ticks: Vec<Date>,
+}
+
+impl Task {
+    pub fn is_daily(&self) -> bool {
+        self.daily && !matches!(self.period, Period::Day(_))
+    }
+
+    /// Adds the day to the ticks, or takes it away.
+    pub fn tick(&mut self, day: Date) {
+        match self.ticks.binary_search(&day) {
+            Ok(index) => {
+                self.ticks.remove(index);
+            }
+            Err(index) => self.ticks.insert(index, day),
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -178,8 +201,20 @@ mod tests {
             origin: Some(Period::Week(date(2026, 12, 28))),
             order: -1024,
             created_at: "2026-12-27T00:00:00Z".parse().unwrap(),
+            daily: true,
+            ticks: vec![date(2027, 1, 1), date(2027, 1, 3)],
         };
         let json = serde_json::to_string(&task).unwrap();
         assert_eq!(serde_json::from_str::<Task>(&json).unwrap(), task);
+
+        // Tasks from before there were daily targets, and all others, do not mention them.
+        let plain = Task {
+            daily: false,
+            ticks: Vec::new(),
+            ..task
+        };
+        let json = serde_json::to_string(&plain).unwrap();
+        assert!(!json.contains("daily") && !json.contains("ticks"));
+        assert_eq!(serde_json::from_str::<Task>(&json).unwrap(), plain);
     }
 }

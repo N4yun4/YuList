@@ -254,9 +254,38 @@ component DayItem inherits Pressable {
     }
 }
 
+/// What is left of the sidebar while it is hidden, at the top left of the page.
+export component SidebarButtons inherits HorizontalLayout {
+    in property <color> ink;
+    callback open();
+    spacing: 6px;
+    alignment: start;
+    Disc {
+        label: @tr("Show the sidebar");
+        icon: Icons.sidebar;
+        ink: root.ink;
+        clicked => { root.open(); }
+    }
+    if App.view != View.home: Disc {
+        label: App.view == View.week ? @tr("Previous week")
+            : App.view == View.month ? @tr("Previous month") : @tr("Previous day");
+        icon: Icons.left;
+        ink: root.ink;
+        clicked => { App.step(-1); }
+    }
+    if App.view != View.home: Disc {
+        label: App.view == View.week ? @tr("Next week")
+            : App.view == View.month ? @tr("Next month") : @tr("Next day");
+        icon: Icons.right;
+        ink: root.ink;
+        clicked => { App.step(1); }
+    }
+}
+
 /// The glass at the left: the pages, and the days of the week.
 export component Sidebar inherits Rectangle {
     callback title-double-clicked();
+    callback hide();
     WindowMoveArea {
         height: 48px;
         y: 0;
@@ -278,6 +307,14 @@ export component Sidebar inherits Rectangle {
                 font-weight: 600;
                 vertical-alignment: center;
                 accessible-role: none;
+            }
+            IconButton {
+                width: 30px;
+                height: 30px;
+                label: @tr("Hide the sidebar");
+                icon: Icons.sidebar;
+                tint: Theme.text;
+                clicked => { root.hide(); }
             }
             IconButton {
                 width: 30px;

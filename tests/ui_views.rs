@@ -211,7 +211,8 @@ fn the_week_shows_its_days_and_its_targets() {
     );
     let mut shown_rows = rows(&ui);
     shown_rows.sort();
-    assert_eq!(shown_rows, ["now", "other", "target"]);
+    // The target of the month can be ticked here too.
+    assert_eq!(shown_rows, ["month", "now", "other", "target"]);
     assert_eq!(by_role(&ui, AccessibleRole::Groupbox).len(), 8);
 
     // Without another choice, a task is for the week as a whole.
@@ -311,7 +312,8 @@ fn a_task_is_moved_from_the_menu() {
     press(&ui, Key::Return);
     assert!(shown(&ui, "Whole month"));
     click(&one(&ui, "Whole month"));
-    assert_eq!(rows(&ui), ["b"]);
+    // It is still on the day, but among the targets.
+    assert_eq!(rows(&ui), ["b", "a"]);
     // A coarser period is not something the task was a target of.
     let tasks = saved(dir.path(), ui);
     let moved = tasks.iter().find(|task| task.title == "a").unwrap();
@@ -336,7 +338,7 @@ fn the_month_shows_targets_and_opens_days() {
     assert_eq!(cell.accessible_description().unwrap(), "0 of 2 done");
     click(&cell);
     assert_eq!(view(&ui), View::Day);
-    assert_eq!(rows(&ui), ["now", "target"]);
+    assert_eq!(rows(&ui), ["now", "target", "added"]);
     let tasks = saved(dir.path(), ui);
     let target = tasks.iter().find(|task| task.title == "target").unwrap();
     assert_eq!((target.period, target.origin), (day(0), Some(month())));
@@ -354,17 +356,17 @@ fn weeks_and_months_are_leafed_through() {
                 .iter()
                 .any(|b| b.accessible_label().unwrap() == "Today")
         );
-        assert_eq!(rows(&ui), [task]);
+        assert_eq!(rows(&ui)[0], task);
         press_with(&ui, Key::Alt, Key::LeftArrow);
         assert_ne!(title(&ui), now);
-        assert!(rows(&ui).is_empty());
+        assert!(!rows(&ui).iter().any(|row| row == task));
         press_with(&ui, Key::Alt, Key::RightArrow);
         assert_eq!(title(&ui), now);
         click(&one(&ui, next));
         assert_ne!(title(&ui), now);
         click(&one(&ui, "Today"));
         assert_eq!(title(&ui), now);
-        assert_eq!(rows(&ui), [task]);
+        assert_eq!(rows(&ui)[0], task);
     }
 }
 
@@ -587,7 +589,7 @@ fn undoing_a_task_for_another_day_stays_on_the_page() {
     let (dir, ui) = start_on(Page::Day, &[("old", day(0))]);
     click(&one(&ui, PLUS));
     type_text(&ui, "new");
-    choose_chip(&ui, "This month");
+    choose_chip(&ui, "Tomorrow");
     press(&ui, Key::Return);
     assert!(!form_is_open(&ui));
     click(&form_button(&ui, "Undo"));
@@ -753,4 +755,146 @@ fn the_next_title_can_be_typed_after_cancelling_by_keyboard() {
 #[test]
 fn the_next_title_can_be_typed_after_adding_by_keyboard() {
     type_after_button(9);
+}
+
+/// The switch for a target that is ticked every day, in the form or the details.
+fn daily_switch(ui: &Ui) -> Option<ElementHandle> {
+    let mut found = by_role(ui, AccessibleRole::Switch);
+    found.retain(|s| s.accessible_label().is_some_and(|l| l == "Every day"));
+    found.pop()
+}
+
+#[test]
+fn a_target_of_the_month_is_seen_and_ticked_on_the_day() {
+    let (dir, ui) = start_on(Page::Day, &[("own", day(0)), ("push-ups", month())]);
+    assert_eq!(rows(&ui), ["own", "push-ups"]);
+    // It has no place of its own here, so it cannot be dragged.
+    let grip = |title: &str| {
+        let row = row(&ui, title);
+        LogicalPosition::new(row.absolute_position().x + 12., middle(&row).y)
+    };
+    drag(&ui, grip("push-ups"), grip("own"));
+    assert_eq!(rows(&ui), ["own", "push-ups"]);
+
+    click(&row(&ui, "push-ups"));
+    let switch = daily_switch(&ui).unwrap();
+    assert_eq!(switch.accessible_checked(), Some(false));
+    click(&switch);
+    assert_eq!(daily_switch(&ui).unwrap().accessible_checked(), Some(true));
+    assert!(!checked(&ui, "push-ups"));
+    press(&ui, Key::Escape);
+    press(&ui, Key::End);
+    press(&ui, " ");
+    assert!(checked(&ui, "push-ups"));
+    let said = row(&ui, "push-ups").accessible_description().unwrap();
+    assert!(said.contains("Ticked on 1 of"), "{said}");
+    // Tomorrow it waits again, and the plain task is not there.
+    if (today() + 1.days()).month() == today().month() {
+        press_with(&ui, Key::Alt, Key::RightArrow);
+        assert_eq!(rows(&ui), ["push-ups"]);
+        assert!(!checked(&ui, "push-ups"));
+    }
+    let tasks = saved(dir.path(), ui);
+    let task = tasks.iter().find(|task| task.title == "push-ups").unwrap();
+    assert_eq!((task.period, &task.ticks[..]), (month(), &[today()][..]));
+}
+
+#[test]
+fn a_plain_task_cannot_be_daily() {
+    let (_dir, ui) = start_on(Page::Day, &[("own", day(0))]);
+    click(&row(&ui, "own"));
+    assert!(daily_switch(&ui).is_none());
+}
+
+#[test]
+fn a_daily_target_is_added_with_the_form_and_ticked_in_the_week() {
+    let (dir, ui) = start_on(Page::Week, &[]);
+    click(&one(&ui, PLUS));
+    choose_chip(&ui, "Today");
+    assert!(daily_switch(&ui).is_none());
+    choose_chip(&ui, "This week");
+    click(&daily_switch(&ui).unwrap());
+    type_text(&ui, "push-ups");
+    press_with(&ui, Key::Control, Key::Return);
+    assert!(!form_is_open(&ui));
+    // On each day, and where the target itself is.
+    let app = ui.window().global::<App>();
+    let week_list = app.get_week();
+    assert!((0..8).all(|cell| week_list.row_data(cell).unwrap().tasks.row_count() == 1));
+
+    let date = other_day();
+    let card = place_of(&ui, AccessibleRole::Groupbox, date);
+    let mut ticks = by_role(&ui, AccessibleRole::Checkbox);
+    let (corner, size) = (card.absolute_position(), card.size());
+    ticks.retain(|tick| {
+        let place = middle(tick);
+        (corner.x..corner.x + size.width).contains(&place.x)
+            && (corner.y..corner.y + size.height).contains(&place.y)
+    });
+    click(&ticks[0]);
+    let done: Vec<bool> = (0..7)
+        .map(|cell| week_list.row_data(cell).unwrap().done == 1)
+        .collect();
+    assert_eq!(done.iter().filter(|done| **done).count(), 1);
+    assert_eq!(saved(dir.path(), ui)[0].ticks, [date]);
+}
+
+#[test]
+fn a_daily_target_is_not_dragged_onto_a_day() {
+    let (dir, ui) = start_on(Page::Week, &[("push-ups", week())]);
+    click(&row(&ui, "push-ups"));
+    click(&daily_switch(&ui).unwrap());
+    press(&ui, Key::Escape);
+    let rows = list_rows(&ui);
+    let target = place_of(&ui, AccessibleRole::Groupbox, other_day());
+    drag(&ui, middle(rows.last().unwrap()), middle(&target));
+    assert_eq!(periods(&dir, ui), [("push-ups".into(), week())]);
+}
+
+#[test]
+fn home_has_a_chart_of_the_week() {
+    let (_dir, ui) = start_on(Page::Home, &[("a", day(0)), ("b", day(0))]);
+    let bar = || {
+        let label = title_of(today());
+        let mut found = by_role(&ui, AccessibleRole::Button);
+        found.retain(|b| b.accessible_label().is_some_and(|l| l == label));
+        // The sidebar has the day as well, further to the left.
+        found.sort_by(|a, b| a.absolute_position().x.total_cmp(&b.absolute_position().x));
+        found.pop().unwrap()
+    };
+    assert_eq!(bar().accessible_description().unwrap(), "0 of 2 done");
+    let mut tick = by_role(&ui, AccessibleRole::Checkbox);
+    click(&tick.remove(0));
+    assert_eq!(bar().accessible_description().unwrap(), "1 of 2 done");
+    click(&bar());
+    assert_eq!(view(&ui), View::Day);
+    assert_eq!(rows(&ui), ["a", "b"]);
+}
+
+#[test]
+fn the_sidebar_closes_opens_and_stays_the_way_it_was_left() {
+    let (dir, ui) = start_on(Page::Day, &[("own", day(0))]);
+    let left = |ui: &Ui| row(ui, "own").absolute_position().x;
+    let before = left(&ui);
+    click(&one(&ui, "Hide the sidebar"));
+    assert!(left(&ui) < before - 100.);
+    assert!(all(&ui, "Settings").is_empty());
+    // The days can still be leafed through, and shortcuts work.
+    click(&one(&ui, "Next day"));
+    assert!(rows(&ui).is_empty());
+    press_with(&ui, Key::Control, "t");
+    assert_eq!(rows(&ui), ["own"]);
+    drop(ui);
+
+    let ui = open(dir.path());
+    assert!(all(&ui, "Hide the sidebar").is_empty());
+    // The settings keep the list of their pages.
+    press_with(&ui, Key::Control, ",");
+    assert!(shown(&ui, "Appearance"));
+    press(&ui, Key::Escape);
+    press_with(&ui, Key::Control, "b");
+    assert!(shown(&ui, "Hide the sidebar"));
+    press_with(&ui, Key::Control, "b");
+    click(&one(&ui, "Show the sidebar"));
+    assert!(shown(&ui, "Hide the sidebar"));
 }

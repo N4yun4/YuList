@@ -584,3 +584,18 @@ msgstr "Tutup formulir"
 
 msgid "Added to {}"
 msgstr "Ditambahkan ke {}"
+
+msgid "Every day"
+msgstr "Setiap hari"
+
+msgid "Ticked on {0} of {1} days"
+msgstr "Dicentang di {0} dari {1} hari"
+
+msgid "Show the sidebar"
+msgstr "Tampilkan bilah sisi"
+
+msgid "Hide the sidebar"
+msgstr "Sembunyikan bilah sisi"
+
+msgid "Show or hide the sidebar"
+msgstr "Tampilkan atau sembunyikan bilah sisi"

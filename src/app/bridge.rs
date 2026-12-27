@@ -257,7 +257,9 @@ impl Bridge {
             on_draft_for(when) => draft_for;
             on_cancel_draft() => cancel_draft;
             on_add_draft() => add_draft;
-            on_toggle(id) => toggle;
+            on_toggle(id, day) => toggle;
+            on_toggle_daily(id) => toggle_daily;
+            on_toggle_sidebar() => toggle_sidebar;
             on_toggle_important(id) => toggle_important;
             on_move(id, index) => reorder;
             on_move_by(id, rows) => move_by;
@@ -331,6 +333,7 @@ impl Bridge {
                 Motion::Off => false,
             });
             app.set_always_on_top(settings.always_on_top);
+            app.set_sidebar_closed(settings.sidebar_closed);
             app.set_ui_font(locale::ui_font(lang).into());
             // Every language in LANGS has a catalogue, which a test checks.
             let _ = slint::select_bundled_translation(lang.code);
@@ -514,8 +517,17 @@ impl Bridge {
         Some(row)
     }
 
-    fn toggle(&self, id: SharedString) {
-        self.act_on(&id, |state, id| state.toggle(id, Timestamp::now()));
+    /// `day` is that of the row.
+    fn toggle(&self, id: SharedString, day: SharedString) {
+        let day = day.parse().ok();
+        self.act_on(&id, |state, id| state.toggle_on(id, day, Timestamp::now()));
+    }
+
+    fn toggle_daily(&self, id: SharedString) {
+        self.act_on(&id, |state, id| {
+            let task = state.store().get(id)?.ok_or(ActionError::Missing)?;
+            state.set_daily(id, !task.daily)
+        });
     }
 
     fn toggle_important(&self, id: SharedString) {
@@ -729,7 +741,7 @@ mod tests {
         assert!(!ui.bridge.tasks.row_data(0).unwrap().done);
 
         // It stays until something is saved again.
-        ui.bridge.toggle(ui.bridge.id_at(0).unwrap());
+        ui.bridge.toggle(ui.bridge.id_at(0).unwrap(), "".into());
         assert_eq!(app.get_notice(), Notice::None);
     }
 
@@ -754,7 +766,8 @@ mod tests {
         let app = ui.window.global::<App>();
         for id in ["999", "", "-1", "not a number"] {
             app.invoke_delete(id.into());
-            app.invoke_toggle(id.into());
+            app.invoke_toggle(id.into(), "".into());
+            app.invoke_toggle_daily(id.into());
             app.invoke_move_by(id.into(), 1);
             app.invoke_open_detail(id.into());
         }

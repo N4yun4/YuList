@@ -4,9 +4,9 @@ use jiff::civil::Date;
 use slint::{Model, ModelRc, SharedString, VecModel};
 
 use super::{Bridge, Cell as Card, Figure, TaskRow, View};
-use crate::app::state::Group;
+use crate::app::state::{Group, Item};
 use crate::app::{AppState, locale, rows};
-use crate::domain::{Period, Task};
+use crate::domain::Period;
 use crate::store::{Page, StoreError};
 
 /// The week as a whole comes after its seven days.
@@ -67,7 +67,7 @@ struct Content {
 fn content(state: &AppState) -> Result<Content, StoreError> {
     let days = match state.page() {
         Page::Home | Page::Day => Vec::new(),
-        Page::Week => state.days(&state.week_days())?,
+        Page::Week => state.days_with_daily(&state.week_days())?,
         Page::Month => state.days(&state.month_days())?,
     };
     Ok(Content {
@@ -130,12 +130,12 @@ impl Bridge {
     }
 
     fn show_page(&self, state: &AppState, unreadable: bool, content: &Content) {
-        let rows = |tasks: &[Task]| -> Vec<TaskRow> {
-            let row = |task| rows::row(task, |origin| self.name_of(state, origin));
-            tasks.iter().map(row).collect()
+        let rows = |items: &[Item]| -> Vec<TaskRow> {
+            let row = |item| rows::row(item, |origin| self.name_of(state, origin));
+            items.iter().map(row).collect()
         };
         let week = state.page() == Page::Week;
-        rows::sync(&self.tasks, rows(&content.own.tasks));
+        rows::sync(&self.tasks, rows(&content.own.items));
         if week {
             let nothing = Group::default();
             let whole = (state.selected(), &content.own);
@@ -145,7 +145,7 @@ impl Bridge {
                     WHOLE_WEEK => whole,
                     _ => day.unwrap_or((state.week_days()[index], &nothing)),
                 };
-                rows::sync(list, rows(&group.tasks));
+                rows::sync(list, rows(&group.items));
                 let mut card = self.card(state, date, group, ModelRc::from(list.clone()));
                 if index == WHOLE_WEEK {
                     card.key = key(state.period());
@@ -167,11 +167,11 @@ impl Bridge {
                 &content.days
             };
             for (index, (date, group)) in days.iter().enumerate() {
-                let mut tasks: Vec<&Task> = group.tasks.iter().collect();
-                tasks.sort_by_key(|task| (task.done_at.is_some(), !task.important));
-                let tasks: Vec<Task> = tasks.into_iter().take(MONTH_ROWS).cloned().collect();
+                let mut items: Vec<&Item> = group.items.iter().collect();
+                items.sort_by_key(|item| (item.done, !item.task.important));
+                let items: Vec<Item> = items.into_iter().take(MONTH_ROWS).cloned().collect();
                 // The same list as before keeps the cell as it is.
-                let new = rows(&tasks);
+                let new = rows(&items);
                 let old = self.month.row_data(index).map(|card| card.tasks);
                 let list = old
                     .filter(|old| old.iter().eq(new.iter().cloned()))
@@ -202,6 +202,7 @@ impl Bridge {
     /// The week beside the page. A day that cannot be read is reported where it is opened.
     fn show_days(&self, state: &AppState) {
         let dates = state.week_days();
+        let (mut week, mut peak) = (Figure::default(), 0);
         for (index, date) in dates.into_iter().enumerate() {
             let group = state.group(Period::Day(date)).unwrap_or_default();
             let mut card = self.card(state, date, &group, ModelRc::default());
@@ -210,19 +211,24 @@ impl Bridge {
                 .row_data(index)
                 .map(|old| old.tasks)
                 .unwrap_or_default();
+            week.done += card.done;
+            week.total += card.total;
+            peak = peak.max(card.total);
             card.weekday = locale::weekday(self.lang.get(), date.weekday()).into();
             rows::put(&self.days, index, card);
         }
         self.ui(|_, app| {
+            app.set_days_figure(week);
+            app.set_days_peak(peak);
             app.set_days_current(dates.contains(&state.today()));
             app.set_days_title(locale::days_title(self.lang.get(), dates[0], dates[6]).into());
         });
     }
 
     fn show_home(&self, state: &AppState, day: &Group) {
-        let next = day.tasks.iter().filter(|task| task.done_at.is_none());
+        let next = day.items.iter().filter(|item| !item.done);
         let next = next.take(NEXT_TASKS);
-        let row = |task| rows::row(task, |origin| self.name_of(state, origin));
+        let row = |item| rows::row(item, |origin| self.name_of(state, origin));
         rows::sync(&self.next, next.map(row).collect());
         let today = state.today();
         let targets = |period| figure(&state.group(period).unwrap_or_default());
@@ -247,7 +253,7 @@ impl Bridge {
             tasks,
             done: count(group.done),
             total: count(group.total),
-            listed: count(group.tasks.len()),
+            listed: count(group.items.len()),
         }
     }
 
@@ -280,12 +286,17 @@ impl Bridge {
         self.current_list().row_data(index).map(|row| row.id)
     }
 
-    /// The cell and the row of a task, if it is on the page. Outside the week there is one list,
+    /// The cell and the row of a task, if it is on the page. A daily target is in several cells of
+    /// the week, so the chosen one goes first. Outside the week there is one list,
     /// and the cell stays what it is.
     pub(super) fn locate(&self, id: &str) -> Option<(i32, i32)> {
         let found = |list: &VecModel<TaskRow>| list.iter().position(|row| row.id == id);
+        let chosen = self.ui(|_, app| app.get_cell());
         let lists = self.lists().iter().enumerate();
+        let mut lists: Vec<_> = lists.collect();
+        lists.sort_by_key(|(cell, _)| *cell as i32 != chosen);
         let (cell, row) = lists
+            .into_iter()
             .filter_map(|(cell, list)| Some((cell, found(list)?)))
             .next()?;
         let cell = match self.lists().len() {

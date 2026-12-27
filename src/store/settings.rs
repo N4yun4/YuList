@@ -67,6 +67,8 @@ pub struct WindowPlace {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
+    #[serde(deserialize_with = "or_default")]
+    pub sidebar_closed: bool,
     /// `None` follows Windows.
     #[serde(deserialize_with = "or_default")]
     pub language: Option<String>,

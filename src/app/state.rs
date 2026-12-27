@@ -1,4 +1,5 @@
 use jiff::civil::{Date, DateTime, Weekday};
+use jiff::tz::TimeZone;
 use jiff::{Span, Timestamp, ToSpan};
 
 use crate::domain::{
@@ -27,13 +28,35 @@ impl From<StoreError> for ActionError {
     }
 }
 
-/// The tasks of a period as the settings want them shown, and how many there are and are done
-/// with the hidden ones.
+/// A task as it is shown for a period. That may be a day, for a target of its week or month.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Item {
+    pub task: Task,
+    pub done: bool,
+    /// The day that a tick is for. Without one it is for the moment it is made.
+    pub day: Option<Date>,
+    /// It belongs to the week or month around the shown period.
+    pub target: bool,
+    /// On how many days of its period a daily target is ticked, and how many there are.
+    pub kept: Option<(usize, usize)>,
+}
+
+/// What a period has as the settings want it shown, and how many there are and are done with the
+/// hidden ones. The targets of a longer period come last; they count only on the days that each
+/// has a tick of its own for.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Group {
-    pub tasks: Vec<Task>,
+    pub items: Vec<Item>,
     pub done: usize,
     pub total: usize,
+}
+
+impl Group {
+    fn add(&mut self, other: Group) {
+        self.items.extend(other.items);
+        self.done += other.done;
+        self.total += other.total;
+    }
 }
 
 struct Undo {
@@ -160,11 +183,120 @@ impl AppState {
 
     /// The tasks as the settings want them shown; the stored order is not touched.
     pub fn tasks_in(&self, period: Period) -> Result<Vec<Task>, StoreError> {
-        Ok(self.group(period)?.tasks)
+        let items = self.own(period)?.items;
+        Ok(items.into_iter().map(|item| item.task).collect())
     }
 
+    /// The tasks of the period itself.
+    fn own(&self, period: Period) -> Result<Group, StoreError> {
+        let (first, last) = period.range(self.first_day());
+        // In another week or month, a daily target shows the day closest to today.
+        let day = self.today.clamp(first, last);
+        let tasks = self.store.in_period(period)?;
+        let items = tasks.into_iter().map(|task| self.item(task, day, false));
+        Ok(self.arrange(items.collect()))
+    }
+
+    /// The tasks of the period, and the targets that can be ticked there.
     pub fn group(&self, period: Period) -> Result<Group, StoreError> {
-        Ok(self.arrange(self.store.in_period(period)?))
+        let mut group = self.own(period)?;
+        let (first, last) = period.range(self.first_day());
+        match period {
+            Period::Day(day) => {
+                let targets = self.targets(&self.periods_around(&[day]))?;
+                self.add_targets(&mut group, day, &targets);
+            }
+            Period::Week(_) => {
+                let day = self.today.clamp(first, last);
+                let mut months = vec![Period::month_containing(first)];
+                months.push(Period::month_containing(last));
+                months.dedup();
+                let mut items = self.targets(&months)?;
+                // The daily ones are in the days.
+                items.retain(|task| !task.is_daily() && self.shows(task, first, last));
+                let items = items.into_iter().map(|task| self.item(task, day, true));
+                group.items.extend(self.arrange(items.collect()).items);
+            }
+            Period::Month { .. } => {}
+        }
+        Ok(group)
+    }
+
+    fn item(&self, task: Task, day: Date, target: bool) -> Item {
+        let daily = task.is_daily();
+        Item {
+            done: match daily {
+                true => task.ticks.binary_search(&day).is_ok(),
+                false => task.done_at.is_some(),
+            },
+            day: (daily || target).then_some(day),
+            kept: daily.then(|| {
+                let (first, last) = task.period.range(self.first_day());
+                let ticks = task.ticks.iter();
+                let ticks = ticks.filter(|day| (first..=last).contains(day)).count();
+                (ticks, (last - first).get_days() as usize + 1)
+            }),
+            task,
+            target,
+        }
+    }
+
+    /// The week and the month of each day.
+    fn periods_around(&self, days: &[Date]) -> Vec<Period> {
+        let mut periods = Vec::new();
+        for &day in days {
+            let week = Period::week_containing(day, self.first_day());
+            for period in [week, Period::month_containing(day)] {
+                if !periods.contains(&period) {
+                    periods.push(period);
+                }
+            }
+        }
+        periods
+    }
+
+    /// Targets that cannot be read are reported where they belong; a day shows its own tasks.
+    fn targets(&self, periods: &[Period]) -> Result<Vec<Task>, StoreError> {
+        let mut targets = Vec::new();
+        for &period in periods {
+            match self.store.in_period(period) {
+                Err(StoreError::Corrupt) => {}
+                other => targets.extend(other?),
+            }
+        }
+        Ok(targets)
+    }
+
+    /// Whether a target is still open, or was done in these days.
+    fn shows(&self, task: &Task, first: Date, last: Date) -> bool {
+        task.done_at.is_none_or(|done| {
+            let done = done.to_zoned_datetime(TimeZone::system()).datetime();
+            (first..=last).contains(&logical_today(done, self.settings.day_start_hour))
+        })
+    }
+
+    fn add_targets(&self, group: &mut Group, day: Date, targets: &[Task]) {
+        let around = self.periods_around(&[day]);
+        let here = targets.iter().filter(|task| around.contains(&task.period));
+        let (daily, once): (Vec<&Task>, Vec<&Task>) = here.partition(|task| task.is_daily());
+        let item = |task: &Task| self.item(task.clone(), day, true);
+        group.add(self.arrange(daily.into_iter().map(item).collect()));
+        let once = once.into_iter().filter(|task| self.shows(task, day, day));
+        group
+            .items
+            .extend(self.arrange(once.map(item).collect()).items);
+    }
+
+    /// `days` with the targets that are ticked on each. Those that are done once would only be
+    /// the same on every day.
+    pub fn days_with_daily(&self, days: &[Date]) -> Result<Vec<(Date, Group)>, StoreError> {
+        let mut targets = self.targets(&self.periods_around(days))?;
+        targets.retain(Task::is_daily);
+        let mut groups = self.days(days)?;
+        for (day, group) in &mut groups {
+            self.add_targets(group, *day, &targets);
+        }
+        Ok(groups)
     }
 
     /// The tasks of days that follow each other.
@@ -176,22 +308,22 @@ impl AppState {
         let groups = days.iter().map(|&day| {
             let mut tasks = Vec::new();
             while let Some(task) = stored.next_if(|task| task.period == Period::Day(day)) {
-                tasks.push(task);
+                tasks.push(self.item(task, day, false));
             }
             (day, self.arrange(tasks))
         });
         Ok(groups.collect())
     }
 
-    fn arrange(&self, mut tasks: Vec<Task>) -> Group {
-        let total = tasks.len();
-        let done = tasks.iter().filter(|task| task.done_at.is_some()).count();
+    fn arrange(&self, mut items: Vec<Item>) -> Group {
+        let total = items.len();
+        let done = items.iter().filter(|item| item.done).count();
         if self.settings.hide_done {
-            tasks.retain(|task| task.done_at.is_none());
+            items.retain(|item| !item.done);
         } else if self.settings.done_to_bottom {
-            tasks.sort_by_key(|task| task.done_at.is_some());
+            items.sort_by_key(|item| item.done);
         }
-        Group { tasks, done, total }
+        Group { items, done, total }
     }
 
     /// The days of the week around the selected one.
@@ -266,14 +398,15 @@ impl AppState {
         period: Period,
         now: Timestamp,
     ) -> Result<u64, ActionError> {
-        self.add_with(title, "", false, period, now)
+        self.add_with(title, "", [false, false], period, now)
     }
 
+    /// `marks` are whether it is important, and whether it is a daily target.
     pub fn add_with(
         &mut self,
         title: &str,
         note: &str,
-        important: bool,
+        [important, daily]: [bool; 2],
         period: Period,
         now: Timestamp,
     ) -> Result<u64, ActionError> {
@@ -287,6 +420,8 @@ impl AppState {
             origin: None,
             order: 0,
             created_at: now,
+            daily: daily && !matches!(period, Period::Day(_)),
+            ticks: Vec::new(),
         };
         let id = task.id;
         let changes = self.place_in(task)?;
@@ -332,16 +467,58 @@ impl AppState {
         let coarser = |origin: &Period| origin.key().0 > period.key().0;
         task.origin = task.origin.or(Some(from)).filter(coarser);
         task.period = period;
+        if matches!(period, Period::Day(_)) {
+            task.daily = false;
+        }
         let changes = self.place_in(task)?;
         self.commit(changes, from)
     }
 
     pub fn toggle(&mut self, id: u64, now: Timestamp) -> Result<(), ActionError> {
+        self.toggle_on(id, None, now)
+    }
+
+    /// `day` is that of the item. On another day than today, a target was done at noon.
+    pub fn toggle_on(
+        &mut self,
+        id: u64,
+        day: Option<Date>,
+        now: Timestamp,
+    ) -> Result<(), ActionError> {
         let mut task = self.task(id)?;
-        task.done_at = match task.done_at {
-            Some(_) => None,
-            None => Some(now),
-        };
+        if task.is_daily() {
+            let (first, last) = task.period.range(self.first_day());
+            task.tick(day.unwrap_or(self.today).clamp(first, last));
+        } else {
+            let noon = |day: Date| {
+                day.at(12, 0, 0, 0)
+                    .to_zoned_datetime(TimeZone::system())
+                    .ok()
+            };
+            let other = day.filter(|&day| day != self.today).and_then(noon);
+            task.done_at = match task.done_at {
+                Some(_) => None,
+                None => Some(other.map_or(now, |noon| noon.timestamp())),
+            };
+        }
+        let period = task.period;
+        self.commit(vec![Change::Put(task)], period)
+    }
+
+    /// Makes a target one to tick every day, or only once. The days it was ticked on are kept.
+    pub fn set_daily(&mut self, id: u64, daily: bool) -> Result<(), ActionError> {
+        let mut task = self.task(id)?;
+        if task.daily == daily || matches!(task.period, Period::Day(_)) {
+            return Ok(());
+        }
+        task.daily = daily;
+        if let Some(done) = task.done_at.take() {
+            let done = done.to_zoned_datetime(TimeZone::system()).datetime();
+            let day = logical_today(done, self.settings.day_start_hour);
+            if !task.ticks.contains(&day) {
+                task.tick(day);
+            }
+        }
         let period = task.period;
         self.commit(vec![Change::Put(task)], period)
     }
@@ -362,24 +539,30 @@ impl AppState {
 
     /// `to_index` counts within `tasks_in` the task's period; a hidden task is `Missing`.
     pub fn reorder(&mut self, id: u64, to_index: usize) -> Result<(), ActionError> {
-        let mut shown = self.tasks_in(self.task(id)?.period)?;
+        let mut shown = self.own(self.task(id)?.period)?.items;
         let from = shown
             .iter()
-            .position(|task| task.id == id)
+            .position(|item| item.task.id == id)
             .ok_or(ActionError::Missing)?;
         let moved = shown[from].clone();
         // With done tasks at the bottom, a task cannot leave its own group.
         let mut start = 0;
         if self.settings.done_to_bottom {
-            let done = moved.done_at.is_some();
+            let done = moved.done;
             // Open tasks come first, so this is zero for them.
             start = shown[..from]
                 .iter()
-                .filter(|task| task.done_at.is_some() != done)
+                .filter(|item| item.done != done)
                 .count();
-            shown.retain(|task| task.done_at.is_some() == done);
+            shown.retain(|item| item.done == done);
         }
-        self.move_within(moved, &shown, from - start, to_index.saturating_sub(start))
+        let shown: Vec<Task> = shown.into_iter().map(|item| item.task).collect();
+        self.move_within(
+            moved.task,
+            &shown,
+            from - start,
+            to_index.saturating_sub(start),
+        )
     }
 
     /// Returns `false` when there is nothing to undo.
@@ -450,6 +633,17 @@ impl AppState {
     /// Stays with the page that is shown if that has the period on it.
     fn place_of(&self, period: Period) -> (Page, Date) {
         let here = (self.page, self.selected);
+        // Targets are shown on the days of their period too.
+        let first_day = self.first_day();
+        let (first, last) = period.range(first_day);
+        let (from, to) = self.period().range(first_day);
+        if !matches!(period, Period::Day(_))
+            && self.page != Page::Month
+            && first <= to
+            && from <= last
+        {
+            return here;
+        }
         match (self.page, period) {
             (Page::Home, Period::Day(day)) if day == self.selected => here,
             (Page::Week, Period::Day(day)) if self.period_at(day) == self.period() => here,

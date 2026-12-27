@@ -141,6 +141,7 @@ fn every_setting_is_saved_and_restored() {
     drop(ui);
 
     let expected = Settings {
+        sidebar_closed: false,
         language: Some("en".into()),
         first_day: FirstDay::Saturday,
         first_page: Page::Week,

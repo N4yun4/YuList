@@ -23,13 +23,18 @@ The + button opens the form for a new task:
 
 ## What it does
 
-- **Home.** The time, the next tasks of today, and how far the day, the week and the month are.
+- **Home.** The time, the next tasks of today, a chart of this week, and how far the day, the week
+  and the month are.
 - **Week and month.** The tasks of every day at a glance, and targets that belong to the week or
   month as a whole. Drag a target onto a day when you take it up.
+- **Targets on each day.** Targets of the week and the month are also shown on their days, where you
+  can tick them. Turn on "Every day" for a target such as "10 push-ups": it is then ticked anew on
+  each day, and shows how many days you have kept it up.
 - **Day view.** The tasks of one day and how many are done. Add, edit, mark as done, mark as
   important, delete and reorder them, give them a note, or move them to another date.
 - **New tasks.** Type a title in the field at the top and press `Enter`. The + button beside it, or
   `Ctrl+Shift+N`, opens a form for the date, the week or the month, a note, and whether it matters.
+- **Room.** Hide the sidebar with its button or `Ctrl+B`.
 - **Undo.** The last change can be taken back with `Ctrl+Z`. A deleted task also shows an "Undo"
   button for 6 seconds.
 - **Settings.** Theme, one of six colours for the whole window, text size, list density, animations,
@@ -86,17 +91,17 @@ and, if you no longer want your tasks, that folder.
 
 ## Size and speed
 
-Measured twice with `tools/measure.ps1` on 28 December 2026: AMD Ryzen 5 8645HS, Windows
+Measured with `tools/measure.ps1` on 28 December 2026: AMD Ryzen 5 8645HS, Windows
 11 (build 26300), display scale 100%, 1,000 tasks on one day, window of 1120 x 720, built with the
 GNU toolchain. A released exe is built with MSVC, so its numbers can differ somewhat.
 
 | | Measured | Target |
 |---|---|---|
-| Exe size | 17.1 MB | 20 MB or less |
-| Start to first frame, median of 10 | 124 and 125 ms | 500 ms or less |
-| First start right after building | 542 ms | 500 ms or less |
-| Private memory, 35 s after start | 7.6 to 7.7 MB | 40 MB or less |
-| Showing another page, with 10,000 tasks | 15 to 22 ms | 50 ms or less |
+| Exe size | 17.4 MB | 20 MB or less |
+| Start to first frame, median of 8 | 124 ms | 500 ms or less |
+| First start right after building | 603 ms | 500 ms or less |
+| Private memory, 25 s after start | 8.0 MB | 40 MB or less |
+| Showing another page, with 10,000 tasks | 16 to 20 ms | 50 ms or less |
 | CPU while idle | 0.00% of one core | below 0.5% |
 | Network connections | 0 | 0 |
 

@@ -32,6 +32,21 @@ impl Period {
         std::array::from_fn(|day| start.saturating_add((day as i64).days()))
     }
 
+    /// The first and the last day.
+    pub fn range(self, first_day: Weekday) -> (Date, Date) {
+        match self {
+            Period::Day(day) => (day, day),
+            Period::Week(monday) => {
+                let days = Period::days_of_week(monday, first_day);
+                (days[0], days[6])
+            }
+            Period::Month { year, month } => {
+                let first = date(year, month, 1);
+                (first, first.last_of_month())
+            }
+        }
+    }
+
     /// `(kind, days since 1970-01-01 of the first day)`, kind being 0 day, 1 week, 2 month.
     pub fn key(self) -> (u8, i32) {
         let (kind, start) = match self {

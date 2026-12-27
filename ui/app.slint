@@ -17,8 +17,16 @@ export struct TaskRow {
     title: string,
     done: bool,
     important: bool,
-    /// The week or month whose target this was, if it was one.
+    /// The week or month whose target this is or was, if it is not a plain task of the page.
     origin: string,
+    /// It belongs to the week or month around the list, so it has no place of its own in it.
+    target: bool,
+    /// It is ticked anew every day: so far on `kept` of `span` days.
+    daily: bool,
+    kept: int,
+    span: int,
+    /// The day a tick is for.
+    day: string,
 }
 
 /// A day, or the week or month as a whole, with its tasks.
@@ -61,6 +69,8 @@ export global App {
     in-out property <bool> popup-open;
     in property <StartProblem> problem;
     in property <bool> always-on-top;
+    in property <bool> sidebar-closed;
+    callback toggle-sidebar();
     in property <string> ui-font: "Segoe UI";
     /// The font that has the characters of a text the user wrote.
     pure callback font-for(text: string) -> string;
@@ -100,6 +110,9 @@ export global App {
     in property <When> draft-when;
     in property <string> draft-date;
     in-out property <bool> draft-important;
+    /// It is for a week or month, so it can be a daily target.
+    in property <bool> draft-is-target;
+    in-out property <bool> draft-daily;
     in-out property <string> draft-note;
     /// A note that was typed before is still there, and the rest along with it.
     callback open-draft();
@@ -109,7 +122,9 @@ export global App {
     /// Closes the form if the task was added. Returns its row, or -1 if it is not on this page.
     callback add-draft() -> int;
 
-    callback toggle(id: string);
+    /// `day` is that of the row.
+    callback toggle(id: string, day: string);
+    callback toggle-daily(id: string);
     callback toggle-important(id: string);
     callback move(id: string, to-index: int);
     callback move-by(id: string, rows: int);
@@ -130,6 +145,9 @@ export global App {
     in property <[Cell]> days;
     in property <string> days-title;
     in property <bool> days-current;
+    /// All of these days together, and the most tasks that one of them has.
+    in property <Figure> days-figure;
+    in property <int> days-peak;
 
     // The message at the bottom
     in property <Notice> notice;
@@ -147,6 +165,8 @@ export global App {
     in-out property <string> detail-title;
     in-out property <string> detail-note;
     in property <bool> detail-important;
+    in property <bool> detail-is-target;
+    in property <bool> detail-daily;
     in property <string> detail-date;
     in property <string> detail-origin;
     in property <TitleIssue> detail-issue;

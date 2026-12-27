@@ -517,10 +517,16 @@ fn undo_goes_back_to_where_the_change_can_be_seen() {
     app.undo().unwrap();
     assert_eq!((app.page(), app.period()), (Page::Week, WEEK));
 
+    // The targets of the month around the week are on it, those of another month are not.
     let id = app.add_to("c", JANUARY, stamp()).unwrap();
     app.delete(id).unwrap();
     app.undo().unwrap();
-    assert_eq!((app.page(), app.period()), (Page::Month, JANUARY));
+    assert_eq!((app.page(), app.period()), (Page::Week, WEEK));
+    let march = Period::month_containing(date(2027, 3, 1));
+    let id = app.add_to("d", march, stamp()).unwrap();
+    app.delete(id).unwrap();
+    app.undo().unwrap();
+    assert_eq!((app.page(), app.period()), (Page::Month, march));
 }
 
 #[test]
@@ -559,4 +565,109 @@ fn undo_on_a_later_day_does_not_show_an_old_day_as_home() {
     assert!(app.clock(noon(date(2027, 1, 11))));
     assert_eq!(app.undo(), Ok(true));
     assert_eq!((app.page(), app.selected()), (Page::Day, TODAY));
+}
+
+/// Titles on a page with whether they are ticked, without the order they were ticked in.
+fn items(app: &AppState, period: Period) -> Vec<(String, bool)> {
+    let items = app.group(period).unwrap().items;
+    items.into_iter().map(|i| (i.task.title, i.done)).collect()
+}
+
+fn figures(app: &AppState, period: Period) -> (usize, usize) {
+    let group = app.group(period).unwrap();
+    (group.done, group.total)
+}
+
+#[test]
+fn targets_are_shown_and_ticked_on_the_days_of_their_period() {
+    let (_dir, mut app) = open();
+    let week = Period::week_containing(TODAY, app.first_day());
+    let year = app.add_to("pay the fees", JANUARY, stamp()).unwrap();
+    app.add_to("tidy up", week, stamp()).unwrap();
+    add(&mut app, "own");
+    let open = |title: &str| (title.to_owned(), false);
+    // The own tasks come first, and the targets do not count among them.
+    let today = Period::Day(TODAY);
+    let all = [open("own"), open("tidy up"), open("pay the fees")];
+    assert_eq!(items(&app, today), all);
+    assert_eq!(figures(&app, today), (0, 1));
+    assert_eq!(items(&app, week), [open("tidy up"), open("pay the fees")]);
+    let february = Period::Day(date(2027, 2, 1));
+    assert_eq!(items(&app, february), []);
+
+    // Ticked on another day, it was done on that day, and is not shown on the others any more.
+    let friday = date(2027, 1, 8);
+    app.toggle_on(year, Some(friday), stamp()).unwrap();
+    assert!(items(&app, Period::Day(friday)).contains(&("pay the fees".into(), true)));
+    assert_eq!(items(&app, today), all[..2]);
+    assert_eq!(items(&app, JANUARY), [("pay the fees".into(), true)]);
+    app.undo().unwrap();
+    assert_eq!(items(&app, today), all);
+}
+
+#[test]
+fn a_daily_target_is_ticked_on_each_day_by_itself() {
+    let (_dir, mut app) = open();
+    // Otherwise Friday and Sunday may be in different weeks.
+    set(&mut app, |s| s.first_day = FirstDay::Monday);
+    let id = app.add_to("push-ups", JANUARY, stamp()).unwrap();
+    app.set_daily(id, true).unwrap();
+    let day = |n| Period::Day(date(2027, 1, n));
+    app.toggle_on(id, Some(TODAY), stamp()).unwrap();
+    app.toggle_on(id, Some(date(2027, 1, 8)), stamp()).unwrap();
+    assert_eq!(items(&app, day(10)), [("push-ups".into(), true)]);
+    assert_eq!(items(&app, day(9)), [("push-ups".into(), false)]);
+    assert_eq!(
+        (figures(&app, day(8)), figures(&app, day(9))),
+        ((1, 1), (0, 1))
+    );
+    let kept = |app: &AppState| app.group(JANUARY).unwrap().items[0].kept;
+    assert_eq!(kept(&app), Some((2, 31)));
+
+    // In the week it is on the days and not among the targets of the week.
+    let week = Period::week_containing(TODAY, app.first_day());
+    assert_eq!(items(&app, week), []);
+    let days = app.days_with_daily(&app.week_days()).unwrap();
+    assert!(days.iter().all(|(_, group)| group.total == 1));
+    assert_eq!(days.iter().filter(|(_, group)| group.done == 1).count(), 2);
+
+    // The same tick again takes it away, and so does undo with what was last.
+    app.toggle_on(id, Some(TODAY), stamp()).unwrap();
+    assert_eq!(kept(&app), Some((1, 31)));
+    app.undo().unwrap();
+    assert_eq!(kept(&app), Some((2, 31)));
+    // Taken up for one day, it is a task like any other.
+    app.move_to(id, day(12)).unwrap();
+    assert_eq!(items(&app, day(12)), [("push-ups".into(), false)]);
+    assert_eq!(items(&app, day(10)), []);
+}
+
+#[test]
+fn a_target_that_was_done_keeps_its_day_when_it_becomes_daily() {
+    let (_dir, mut app) = open();
+    let id = app.add_to("push-ups", JANUARY, stamp()).unwrap();
+    app.toggle_on(id, Some(date(2027, 1, 6)), stamp()).unwrap();
+    app.set_daily(id, true).unwrap();
+    assert_eq!(stored(&app, id).ticks, [date(2027, 1, 6)]);
+    assert_eq!(stored(&app, id).done_at, None);
+    // A day has no daily targets of its own.
+    let plain = add(&mut app, "own");
+    app.set_daily(plain, true).unwrap();
+    assert!(!stored(&app, plain).daily);
+}
+
+#[test]
+fn hidden_and_sorted_targets_follow_the_settings() {
+    let (_dir, mut app) = open();
+    let done = app.add_to("a", JANUARY, stamp()).unwrap();
+    app.add_to("b", JANUARY, stamp()).unwrap();
+    app.toggle(done, stamp()).unwrap();
+    set(&mut app, |s| s.done_to_bottom = true);
+    let today = Period::Day(TODAY);
+    assert_eq!(
+        items(&app, today),
+        [("b".into(), false), ("a".into(), true)]
+    );
+    set(&mut app, |s| s.hide_done = true);
+    assert_eq!(items(&app, today), [("b".into(), false)]);
 }
