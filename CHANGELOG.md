@@ -4,7 +4,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 numbers follow [Semantic Versioning](https://semver.org/). The release workflow publishes the
 section of a version as its release notes.
 
-## [0.1.0] - not released yet
+## [0.1.0] - 2026-12-27
 
 First version.
 
