@@ -74,6 +74,7 @@ Tugas bulan bisa **diturunkan** ke minggu atau hari dengan drag atau menu. Tugas
 - Target minggu dan bulan juga tampil di tampilan Hari, dan target bulan di kartu "Minggu ini". Semuanya bisa dicentang di sana.
 - Target biasa dicentang sekali. Setelah selesai, ia hanya tampil di hari ia diselesaikan. Ia tidak ikut dihitung di angka hari.
 - Target dengan sakelar "Setiap hari" punya centang sendiri per tanggal, ikut dihitung di angka hari, dan menampilkan jumlah hari yang sudah dijalankan, misalnya "5/31". Di Minggu ia tampil di setiap kartu hari.
+- Target "Setiap hari" bisa dibatasi ke tanggal tertentu, misalnya 1–19. Tanggal dipilih di kalender kecil dengan klik atau seret. Ia hanya tampil dan dihitung di tanggal itu, misalnya "5/19". Tanpa pilihan, ia berlaku untuk semua hari.
 - Di hari, target tidak bisa diurutkan. Urutannya mengikuti halaman asalnya.
 - Sel kalender di tampilan Bulan hanya memuat tugas hari itu, tanpa target.
 

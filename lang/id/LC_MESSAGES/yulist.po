@@ -599,3 +599,21 @@ msgstr "Sembunyikan bilah sisi"
 
 msgid "Show or hide the sidebar"
 msgstr "Tampilkan atau sembunyikan bilah sisi"
+
+msgid "Dates"
+msgstr "Tanggal"
+
+msgid "Dates: all"
+msgstr "Tanggal: semua"
+
+msgid "Dates: {}"
+msgstr "Tanggal: {}"
+
+msgid "All days"
+msgstr "Semua hari"
+
+msgid "Done"
+msgstr "Selesai"
+
+msgid "Click a date, or drag across several."
+msgstr "Klik satu tanggal, atau seret untuk memilih beberapa."

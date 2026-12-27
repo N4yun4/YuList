@@ -19,6 +19,7 @@ fn now() -> Timestamp {
 fn task(id: u64, title: &str) -> Task {
     Task {
         daily: false,
+        days: Vec::new(),
         ticks: Vec::new(),
         id,
         title: title.into(),

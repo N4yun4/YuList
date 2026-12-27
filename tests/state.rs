@@ -671,3 +671,34 @@ fn hidden_and_sorted_targets_follow_the_settings() {
     set(&mut app, |s| s.hide_done = true);
     assert_eq!(items(&app, today), [("b".into(), false)]);
 }
+
+#[test]
+fn a_daily_target_can_be_for_some_days_only() {
+    let (_dir, mut app) = open();
+    let id = app.add_to("push-ups", JANUARY, stamp()).unwrap();
+    app.set_daily(id, true).unwrap();
+    let day = |n| date(2027, 1, n);
+    app.toggle_on(id, Some(day(5)), stamp()).unwrap();
+    app.toggle_on(id, Some(day(6)), stamp()).unwrap();
+    app.set_days(id, (6..=9).map(day).collect()).unwrap();
+    let on = |app: &AppState, n| items(app, Period::Day(day(n))).len();
+    assert_eq!([5, 6, 9, 10].map(|n| on(&app, n)), [0, 1, 1, 0]);
+    // The tick of the 5th does not count, and is still there if that day comes back.
+    let shown = |app: &AppState| app.group(JANUARY).unwrap().items.remove(0);
+    assert_eq!(shown(&app).kept, Some((1, 4)));
+    // Today, the 10th, is not one of its days, so the month ticks the last one.
+    assert_eq!((shown(&app).day, shown(&app).done), (Some(day(9)), false));
+    app.toggle(id, stamp()).unwrap();
+    assert_eq!(stored(&app, id).ticks, [day(5), day(6), day(9)]);
+
+    // All days, however they are chosen, are stored as such; no day at all makes no sense.
+    app.set_days(id, (1..=31).map(day).collect()).unwrap();
+    assert_eq!(stored(&app, id).days, []);
+    assert_eq!(shown(&app).kept, Some((3, 31)));
+    app.undo().unwrap();
+    assert_eq!(shown(&app).kept, Some((2, 4)));
+    // In another month there are no such days, so it is for all of them.
+    let february = Period::month_containing(date(2027, 2, 1));
+    app.move_to(id, february).unwrap();
+    assert_eq!(items(&app, Period::Day(date(2027, 2, 1))).len(), 1);
+}

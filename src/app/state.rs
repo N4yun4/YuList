@@ -59,6 +59,12 @@ impl Group {
     }
 }
 
+/// The last of the days that is not after `day`, or else the first one.
+fn nearest(days: &[Date], day: Date) -> Option<Date> {
+    let before = days.iter().rev().find(|&&other| other <= day);
+    before.or(days.first()).copied()
+}
+
 struct Undo {
     changes: Vec<Change>,
     /// What to show once the changes are applied.
@@ -222,8 +228,27 @@ impl AppState {
         Ok(group)
     }
 
+    /// The days that a daily target of the period is for: those chosen, or all of them.
+    pub fn days_in(&self, period: Period, chosen: &[Date]) -> Vec<Date> {
+        let (first, last) = period.range(self.first_day());
+        let mut days: Vec<Date> = chosen.to_vec();
+        days.retain(|day| (first..=last).contains(day));
+        // None are left when a target went to another week or month.
+        if days.is_empty() {
+            let count = (last - first).get_days();
+            days.extend((0..=count).map(|day| first.saturating_add(day.days())));
+        }
+        days
+    }
+
     fn item(&self, task: Task, day: Date, target: bool) -> Item {
         let daily = task.is_daily();
+        let days = match daily {
+            true => self.days_in(task.period, &task.days),
+            false => Vec::new(),
+        };
+        // Where the target itself is, a day without it shows the last one before that has it.
+        let day = nearest(&days, day).unwrap_or(day);
         Item {
             done: match daily {
                 true => task.ticks.binary_search(&day).is_ok(),
@@ -231,10 +256,9 @@ impl AppState {
             },
             day: (daily || target).then_some(day),
             kept: daily.then(|| {
-                let (first, last) = task.period.range(self.first_day());
                 let ticks = task.ticks.iter();
-                let ticks = ticks.filter(|day| (first..=last).contains(day)).count();
-                (ticks, (last - first).get_days() as usize + 1)
+                let ticks = ticks.filter(|day| days.contains(day)).count();
+                (ticks, days.len())
             }),
             task,
             target,
@@ -279,8 +303,11 @@ impl AppState {
         let around = self.periods_around(&[day]);
         let here = targets.iter().filter(|task| around.contains(&task.period));
         let (daily, once): (Vec<&Task>, Vec<&Task>) = here.partition(|task| task.is_daily());
+        let daily = daily
+            .into_iter()
+            .filter(|task| self.days_in(task.period, &task.days).contains(&day));
         let item = |task: &Task| self.item(task.clone(), day, true);
-        group.add(self.arrange(daily.into_iter().map(item).collect()));
+        group.add(self.arrange(daily.map(item).collect()));
         let once = once.into_iter().filter(|task| self.shows(task, day, day));
         group
             .items
@@ -398,16 +425,18 @@ impl AppState {
         period: Period,
         now: Timestamp,
     ) -> Result<u64, ActionError> {
-        self.add_with(title, "", [false, false], period, now)
+        self.add_with(title, "", [false, false], period, Vec::new(), now)
     }
 
-    /// `marks` are whether it is important, and whether it is a daily target.
+    /// The marks are whether it is important, and whether it is a daily target. `days` are those
+    /// it is for, as in `Task`.
     pub fn add_with(
         &mut self,
         title: &str,
         note: &str,
         [important, daily]: [bool; 2],
         period: Period,
+        days: Vec<Date>,
         now: Timestamp,
     ) -> Result<u64, ActionError> {
         let task = Task {
@@ -421,6 +450,7 @@ impl AppState {
             order: 0,
             created_at: now,
             daily: daily && !matches!(period, Period::Day(_)),
+            days: self.stored_days(period, &days),
             ticks: Vec::new(),
         };
         let id = task.id;
@@ -487,8 +517,10 @@ impl AppState {
     ) -> Result<(), ActionError> {
         let mut task = self.task(id)?;
         if task.is_daily() {
-            let (first, last) = task.period.range(self.first_day());
-            task.tick(day.unwrap_or(self.today).clamp(first, last));
+            let days = self.days_in(task.period, &task.days);
+            if let Some(day) = nearest(&days, day.unwrap_or(self.today)) {
+                task.tick(day);
+            }
         } else {
             let noon = |day: Date| {
                 day.at(12, 0, 0, 0)
@@ -519,6 +551,27 @@ impl AppState {
                 task.tick(day);
             }
         }
+        let period = task.period;
+        self.commit(vec![Change::Put(task)], period)
+    }
+
+    /// All days are stored as none, so that they are still all of them in another month.
+    fn stored_days(&self, period: Period, days: &[Date]) -> Vec<Date> {
+        let mut days = self.days_in(period, days);
+        if days == self.days_in(period, &[]) {
+            days.clear();
+        }
+        days
+    }
+
+    /// Sets the days a daily target is for. The other days keep their ticks, which do not count.
+    pub fn set_days(&mut self, id: u64, days: Vec<Date>) -> Result<(), ActionError> {
+        let mut task = self.task(id)?;
+        let days = self.stored_days(task.period, &days);
+        if task.days == days || !task.is_daily() {
+            return Ok(());
+        }
+        task.days = days;
         let period = task.period;
         self.commit(vec![Change::Put(task)], period)
     }

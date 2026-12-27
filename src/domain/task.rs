@@ -23,6 +23,9 @@ pub struct Task {
     /// A target that is ticked anew on every day of its week or month.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub daily: bool,
+    /// The days it is for, the earliest first. Without any it is for all of them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub days: Vec<Date>,
     /// The days it was ticked on, the earliest first.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub ticks: Vec<Date>,
@@ -202,6 +205,7 @@ mod tests {
             order: -1024,
             created_at: "2026-12-27T00:00:00Z".parse().unwrap(),
             daily: true,
+            days: vec![date(2027, 1, 1), date(2027, 1, 2), date(2027, 1, 3)],
             ticks: vec![date(2027, 1, 1), date(2027, 1, 3)],
         };
         let json = serde_json::to_string(&task).unwrap();
@@ -210,11 +214,16 @@ mod tests {
         // Tasks from before there were daily targets, and all others, do not mention them.
         let plain = Task {
             daily: false,
+            days: Vec::new(),
             ticks: Vec::new(),
             ..task
         };
         let json = serde_json::to_string(&plain).unwrap();
-        assert!(!json.contains("daily") && !json.contains("ticks"));
+        assert!(
+            ["daily", "days", "ticks"]
+                .iter()
+                .all(|field| !json.contains(field))
+        );
         assert_eq!(serde_json::from_str::<Task>(&json).unwrap(), plain);
     }
 }

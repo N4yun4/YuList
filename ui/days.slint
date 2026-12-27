@@ -1,0 +1,181 @@
+import { App, CalendarDay } from "app.slint";
+import { Whole } from "calendar.slint";
+
+import { Theme } from "theme.slint";
+
+component PickedDay inherits Rectangle {
+    in property <CalendarDay> day;
+    in property <bool> lit;
+    in property <bool> hovered;
+    in property <bool> current;
+    callback toggle();
+    border-radius: Theme.radius;
+    background: root.lit ? Theme.accent : root.hovered ? Theme.fill-over : Theme.fill;
+    accessible-role: checkbox;
+    accessible-label: root.day.label;
+    accessible-checkable: true;
+    accessible-checked: root.lit;
+    accessible-action-default => { root.toggle(); }
+    Text {
+        text: root.day.number;
+        color: root.lit ? Theme.on-accent : Theme.text;
+        font-size: Theme.small-size;
+        font-weight: root.lit || root.day.today ? 600 : 400;
+        accessible-role: none;
+    }
+    // Today is marked by shape as well as colour.
+    if root.day.today: Rectangle {
+        y: parent.height - 5px;
+        width: 12px;
+        height: 2px;
+        border-radius: 1px;
+        background: root.lit ? Theme.on-accent : Theme.accent;
+    }
+    if root.current: Rectangle {
+        x: -2px;
+        y: -2px;
+        width: parent.width + 4px;
+        height: parent.height + 4px;
+        border-width: 1.5px;
+        border-color: Theme.text;
+        border-radius: Theme.radius + 2px;
+    }
+}
+
+/// The days of a week or month that a daily target is ticked on. They are clicked one by one, or
+/// several at once by dragging from the first to the last.
+export component DayPicker inherits PopupWindow {
+    property <length> cell: 32px * Theme.scale;
+    width: 7 * cell + 24px;
+    close-policy: close-on-click-outside;
+    init => {
+        keys.cursor = App.picker-start;
+        keys.focus();
+    }
+
+    keys := FocusScope {
+        in-out property <int> cursor;
+        property <bool> ring;
+        /// Of days that are all chosen, the first ones picked are the only ones left.
+        pure function turns-on(index: int) -> bool {
+            App.picker-all || !App.picker-days[index].selected
+        }
+        pure function usable(index: int) -> bool {
+            index >= 0 && index < App.picker-days.length && App.picker-days[index].in-month
+        }
+        function go(by: int, mark: bool) {
+            self.ring = true;
+            if (!self.usable(self.cursor + by)) { return; }
+            if (mark) {
+                App.pick-days(min(self.cursor, self.cursor + by), max(self.cursor, self.cursor + by), true);
+            }
+            self.cursor += by;
+        }
+        key-pressed(event) => {
+            if (event.text == Key.LeftArrow) { self.go(-1, event.modifiers.shift); return accept; }
+            if (event.text == Key.RightArrow) { self.go(1, event.modifiers.shift); return accept; }
+            if (event.text == Key.UpArrow) { self.go(-7, event.modifiers.shift); return accept; }
+            if (event.text == Key.DownArrow) { self.go(7, event.modifiers.shift); return accept; }
+            if (event.text == Key.Space) {
+                self.ring = true;
+                if (!event.repeat) { App.pick-days(self.cursor, self.cursor, self.turns-on(self.cursor)); }
+                return accept;
+            }
+            if (event.text == Key.Return) { root.close(); return accept; }
+            reject
+        }
+        Rectangle {
+            background: Theme.bg;
+            border-width: 1px;
+            border-color: Theme.line;
+            border-radius: Theme.radius;
+        }
+        VerticalLayout {
+            padding: 12px;
+            spacing: 4px;
+            Text {
+                height: 24px * Theme.scale;
+                text: App.picker-title;
+                color: Theme.text;
+                font-weight: 600;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+            Text {
+                text: @tr("Click a date, or drag across several.");
+                color: Theme.muted;
+                font-size: Theme.small-size;
+                wrap: word-wrap;
+            }
+            HorizontalLayout {
+                for name in App.weekdays: Text {
+                    width: root.cell;
+                    height: 24px * Theme.scale;
+                    text: name;
+                    color: Theme.muted;
+                    font-size: Theme.small-size;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+            }
+            grid := Rectangle {
+                height: App.picker-days.length / 7 * root.cell;
+                for day[i] in App.picker-days: Rectangle {
+                    x: mod(i, 7) * root.cell + 1px;
+                    y: floor(i / 7) * root.cell + 1px;
+                    width: root.cell - 2px;
+                    height: root.cell - 2px;
+                    // The days before and after the week or month are left out.
+                    if day.in-month: PickedDay {
+                        day: day;
+                        // While dragging, as it will be.
+                        lit: touch.from < 0 ? day.selected
+                            : i >= min(touch.from, touch.to) && i <= max(touch.from, touch.to) ? touch.on
+                            : day.selected && !App.picker-all;
+                        hovered: touch.has-hover && touch.under == i;
+                        current: keys.ring && keys.cursor == i;
+                        toggle => { App.pick-days(i, i, keys.turns-on(i)); }
+                    }
+                }
+                touch := TouchArea {
+                    /// Where the drag began, or -1.
+                    in-out property <int> from: -1;
+                    in-out property <int> to;
+                    in-out property <bool> on;
+                    out property <int> under: clamp(floor(self.mouse-y / root.cell), 0, App.picker-days.length / 7 - 1) * 7
+                        + clamp(floor(self.mouse-x / root.cell), 0, 6);
+                    mouse-cursor: pointer;
+                    moved => { if (self.from >= 0) { self.to = self.under; } }
+                    pointer-event(event) => {
+                        if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left
+                            && keys.usable(self.under)) {
+                            keys.ring = false;
+                            self.on = keys.turns-on(self.under);
+                            self.to = self.under;
+                            self.from = self.under;
+                        } else if (event.kind == PointerEventKind.up && self.from >= 0) {
+                            keys.cursor = keys.usable(self.to) ? self.to : self.from;
+                            App.pick-days(min(self.from, self.to), max(self.from, self.to), self.on);
+                            self.from = -1;
+                        } else if (event.kind == PointerEventKind.cancel) {
+                            self.from = -1;
+                        }
+                    }
+                }
+            }
+            HorizontalLayout {
+                padding-top: 4px;
+                spacing: 6px;
+                Whole {
+                    label: @tr("All days");
+                    clicked => { App.pick-all-days(); }
+                }
+                Whole {
+                    label: @tr("Done");
+                    clicked => { root.close(); }
+                }
+            }
+        }
+    }
+}

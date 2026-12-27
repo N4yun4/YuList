@@ -14,6 +14,7 @@ const TASKS: TableDefinition<u64, &[u8]> = TableDefinition::new("tasks");
 fn task(id: u64, day: i8, order: i64) -> Task {
     Task {
         daily: false,
+        days: Vec::new(),
         ticks: Vec::new(),
         id,
         title: format!("task {id}"),

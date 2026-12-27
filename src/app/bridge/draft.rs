@@ -2,7 +2,7 @@
 
 use jiff::{Timestamp, ToSpan};
 
-use super::{Bridge, Notice, TitleIssue, When, issue};
+use super::{Bridge, Notice, TitleIssue, When, days, issue};
 use crate::app::{ActionError, AppState};
 use crate::domain::Period;
 
@@ -25,6 +25,7 @@ impl Bridge {
         let unfinished = self.ui(|_, app| !app.get_draft_note().trim().is_empty());
         if !unfinished || self.draft.get().is_none() {
             self.draft.set(self.page_target());
+            self.draft_days.take();
             self.ui(|_, app| {
                 app.set_draft_important(false);
                 app.set_draft_daily(false);
@@ -67,12 +68,14 @@ impl Bridge {
         self.ui(|_, app| {
             app.set_draft_when(when.unwrap_or(When::Other));
             app.set_draft_date(self.name_of(state, period));
+            app.set_draft_days(days::text(state, period, &self.draft_days.borrow()));
             app.set_draft_is_target(!matches!(period, Period::Day(_)));
         });
     }
 
     pub(super) fn cancel_draft(&self) {
         self.draft.set(None);
+        self.draft_days.take();
         self.ui(|_, app| {
             app.set_add_title("".into());
             app.set_draft_note("".into());
@@ -94,8 +97,10 @@ impl Bridge {
             )
         });
         let note = note.trim_end();
-        let add =
-            |state: &mut AppState| state.add_with(&title, note, marks, period, Timestamp::now());
+        let days = self.draft_days.borrow().clone();
+        let add = |state: &mut AppState| {
+            state.add_with(&title, note, marks, period, days.clone(), Timestamp::now())
+        };
         let id = match self.act(add) {
             Some(Ok(id)) => id,
             Some(Err(ActionError::Title(error))) => {

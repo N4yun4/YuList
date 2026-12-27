@@ -1,5 +1,6 @@
 import { App, TitleIssue } from "app.slint";
 import { CalendarPopup } from "calendar.slint";
+import { DayPicker } from "days.slint";
 import { Icon, IconButton, Icons, ImportantDot, Pressable, Switch, TextBox } from "components.slint";
 import { Theme } from "theme.slint";
 
@@ -38,6 +39,28 @@ export component Line inherits Pressable {
             alignment: center;
             @children
         }
+    }
+}
+
+/// The days a daily target is for, with the calendar to pick them.
+export component DaysLine inherits Line {
+    /// Of the task, or empty for the one in the form.
+    in property <string> task;
+    /// Empty if it is for all days.
+    in property <string> days;
+    property <bool> popup-open: picker.is-open;
+    changed popup-open => { App.popup-open = self.popup-open; }
+    label: @tr("Dates");
+    accessible-value: root.days == "" ? @tr("All days") : root.days;
+    text: root.days == "" ? @tr("Dates: all") : @tr("Dates: {}", root.days);
+    icon: Icons.week;
+    clicked => {
+        App.show-picker(root.task);
+        picker.show();
+    }
+    picker := DayPicker {
+        x: 0px;
+        y: root.height + 4px;
     }
 }
 
@@ -148,6 +171,10 @@ export component DetailPanel inherits Rectangle {
             text: @tr("Every day");
             clicked => { App.toggle-daily(App.detail-id); }
             Switch { on: App.detail-daily; }
+        }
+        if App.detail-is-target && App.detail-daily: DaysLine {
+            task: App.detail-id;
+            days: App.detail-days;
         }
         Line {
             label: @tr("Important");

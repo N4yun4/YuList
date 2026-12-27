@@ -70,7 +70,7 @@ impl Bridge {
         }
     }
 
-    fn stored_task(&self, id: &str) -> Result<Option<Task>, StoreError> {
+    pub(super) fn stored_task(&self, id: &str) -> Result<Option<Task>, StoreError> {
         let state = self.state.borrow();
         match (state.as_ref(), id.parse()) {
             (Some(state), Ok(id)) => state.store().get(id),
@@ -101,6 +101,7 @@ impl Bridge {
             if let Some(state) = self.state.borrow().as_ref() {
                 let origin = task.origin.map(|origin| self.name_of(state, origin));
                 app.set_detail_date(self.name_of(state, task.period));
+                app.set_detail_days(super::days::text(state, task.period, &task.days));
                 app.set_detail_origin(origin.unwrap_or_default());
             }
         });

@@ -30,7 +30,8 @@ Tombol + membuka formulir tugas baru:
   satu bulan. Seret target ke sebuah tanggal saat mulai dikerjakan.
 - **Target di setiap hari.** Target minggu dan bulan juga tampil di hari-harinya dan bisa dicentang
   di sana. Nyalakan "Setiap hari" untuk target seperti "Push up 10x": target itu dicentang ulang
-  setiap hari, dan terlihat sudah berapa hari dijalankan.
+  setiap hari, dan terlihat sudah berapa hari dijalankan. Lewat "Tanggal" kamu memilih harinya,
+  misalnya hanya tanggal 1 sampai 19.
 - **Tampilan Hari.** Daftar tugas satu tanggal beserta jumlah yang sudah selesai. Tugas bisa
   ditambah, diubah, ditandai selesai, ditandai penting, dihapus, diurutkan, diberi catatan, atau
   dipindah ke tanggal lain.

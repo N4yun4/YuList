@@ -6,7 +6,7 @@ use std::rc::{Rc, Weak};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use jiff::civil::DateTime;
+use jiff::civil::{Date, DateTime};
 use jiff::{Timestamp, ZonedDateTime};
 use slint::{
     CloseRequestResponse, ComponentHandle, Model, ModelRc, SharedString, Timer, TimerMode, VecModel,
@@ -23,6 +23,7 @@ use crate::store::{
 };
 
 mod data;
+mod days;
 mod detail;
 #[cfg(test)]
 mod disk_tests;
@@ -107,6 +108,8 @@ pub fn build_with(dir: &Path, run_value: Option<&str>) -> Result<Ui, StartError>
         calendar: RefCell::new(None),
         calendar_task: RefCell::default(),
         draft: Slot::new(None),
+        draft_days: RefCell::default(),
+        picker_task: RefCell::default(),
         message_timer: Timer::default(),
         theme_timer: Timer::default(),
         backups: RefCell::default(),
@@ -193,6 +196,10 @@ pub(crate) struct Bridge {
     calendar_task: RefCell<SharedString>,
     /// When the task in that form is for.
     draft: Slot<Option<Period>>,
+    /// The days of its period that it is for, as in `Task`.
+    draft_days: RefCell<Vec<Date>>,
+    /// The target whose days are being picked; empty for the new task.
+    picker_task: RefCell<SharedString>,
     message_timer: Timer,
     /// Runs only while the theme follows Windows.
     theme_timer: Timer,
@@ -272,6 +279,9 @@ impl Bridge {
             on_check_title() => check_title;
             on_leave_field() => leave_field;
             on_show_calendar(id) => show_calendar;
+            on_show_picker(id) => show_picker;
+            on_pick_days(from, to, on) => pick_days;
+            on_pick_all_days() => pick_all_days;
             on_calendar_step_days(days) => calendar_step_days;
             on_calendar_step_months(months) => calendar_step_months;
             on_pick_day(index) => pick_day;

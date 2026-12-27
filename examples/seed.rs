@@ -35,6 +35,8 @@ struct SeedTask {
     /// A target to tick every day; `ticked` are the days it was, counted from today.
     daily: bool,
     ticked: Vec<i64>,
+    /// The days of the month it is for.
+    only: Vec<i8>,
     done: bool,
     /// Counted from today; for a week or month, any day in it.
     day: i64,
@@ -87,6 +89,11 @@ fn main() {
             app.move_to(id, period).unwrap();
         }
         app.set_daily(id, task.daily).unwrap();
+        let only = task
+            .only
+            .iter()
+            .map(|day| date.first_of_month().saturating_add((day - 1).days()));
+        app.set_days(id, only.collect()).unwrap();
         for day in task.ticked {
             let day = today.checked_add(day.days()).unwrap();
             app.toggle_on(id, Some(day), Timestamp::now()).unwrap();
