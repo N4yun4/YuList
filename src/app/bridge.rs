@@ -321,7 +321,10 @@ impl Bridge {
 
     fn delete(&self, id: SharedString) {
         if self.act_on(&id, |state, id| state.delete(id)) {
-            self.show_notice(Notice::TaskDeleted);
+            // The file may have failed right after the deletion, and the undo went with it.
+            if self.state.borrow().is_some() {
+                self.show_notice(Notice::TaskDeleted);
+            }
         }
     }
 
@@ -375,24 +378,20 @@ impl Bridge {
         self.refresh();
     }
 
-    /// Opens the file again, on the same day: after an I/O error redb refuses all work on the
-    /// open one. Returns whether that worked; if not, the problem is shown instead of the app.
+    /// Opens the file again: after an I/O error redb refuses all work on the open one. Returns
+    /// whether that worked; if not, the problem is shown instead of the app.
     fn reopen(&self) -> bool {
         let Some(state) = self.state.take() else {
             return false;
         };
-        let day = state.selected();
-        // The file can be open only once.
-        drop(state);
-        // What could be undone is forgotten.
-        self.dismiss_notice();
-        match self.open_state() {
-            Ok(mut state) => {
-                state.select(day);
+        match state.reopen(|| self.open_state()) {
+            Ok(state) => {
                 self.state.replace(Some(state));
                 true
             }
             Err(error) => {
+                // What could be undone is forgotten.
+                self.dismiss_notice();
                 self.show_problem(&error);
                 false
             }
@@ -421,30 +420,24 @@ impl Bridge {
 
     /// Shows the stored state: the day, its tasks and the open task.
     fn refresh(&self) {
-        let failed = match self.show_stored() {
-            Err(StoreError::Io(_)) => self.reopen() && self.show_stored().is_err(),
-            result => result.is_err(),
-        };
-        if failed {
-            self.show_notice(Notice::ReadFailed);
+        let mut stored = self.stored_day();
+        if matches!(stored, Err(StoreError::Io(_))) {
+            if !self.reopen() {
+                return;
+            }
+            stored = self.stored_day();
         }
-    }
-
-    fn show_stored(&self) -> Result<(), StoreError> {
-        let (day, is_today, tasks, (done, total)) = {
-            let state = self.state.borrow();
-            let Some(state) = state.as_ref() else {
-                return Ok(());
-            };
-            let day = state
-                .tasks()
-                .and_then(|tasks| Ok((tasks, state.progress()?)));
-            day.map(|(tasks, progress)| {
-                let is_today = state.selected() == state.today();
-                (state.selected(), is_today, tasks, progress)
-            })?
+        let unreadable = stored.is_err();
+        let (tasks, (done, total)) = stored.unwrap_or_default();
+        let Some((day, is_today)) = self
+            .state
+            .borrow()
+            .as_ref()
+            .map(|state| (state.selected(), state.selected() == state.today()))
+        else {
+            return;
         };
-        let open_task = self.detail_task()?;
+        let open_task = self.detail_task();
         let title = locale::day_title(self.lang.get(), day);
         self.ui(|_, app| {
             let old_index = app.get_current();
@@ -452,6 +445,7 @@ impl Bridge {
             let same_day = app.get_day_title() == title.as_str();
             rows::sync(&self.tasks, tasks.iter().map(rows::row).collect());
             app.set_day_title(title.into());
+            app.set_day_unreadable(unreadable);
             app.set_is_today(is_today);
             app.set_done_count(done as i32);
             app.set_total_count(total as i32);
@@ -461,12 +455,22 @@ impl Bridge {
             let last = self.tasks.row_count() as i32 - 1;
             app.set_current(match index {
                 Some(index) => index,
-                None if same_day && open_task.is_none() => old_index.min(last),
+                None if same_day && matches!(open_task, Ok(None)) => old_index.min(last),
                 None => -1,
             });
         });
-        self.show_detail(open_task);
-        Ok(())
+        // A task that cannot be read leaves the panel as it is, with what was typed there.
+        if let Ok(task) = open_task {
+            self.show_detail(task);
+        }
+    }
+
+    /// The tasks of the selected day and its progress.
+    fn stored_day(&self) -> Result<(Vec<Task>, (usize, usize)), StoreError> {
+        match self.state.borrow().as_ref() {
+            Some(state) => Ok((state.tasks()?, state.progress()?)),
+            None => Ok(Default::default()),
+        }
     }
 
     fn id_at(&self, index: i32) -> Option<SharedString> {
@@ -486,6 +490,7 @@ impl Bridge {
         if !self.leave_detail() {
             let text = self.ui(|_, app| Some((app.get_detail_title(), app.get_detail_note())));
             if self.warned.replace(text.clone()) != text {
+                self.ui(|_, app| app.set_view(View::Day));
                 return false;
             }
         }

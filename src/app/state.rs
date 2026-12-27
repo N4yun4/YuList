@@ -53,6 +53,28 @@ impl AppState {
         })
     }
 
+    /// Closes the store and goes on with the one from `open`, which has to hold the same data:
+    /// the selected day and the undo stay.
+    pub fn reopen(
+        self,
+        open: impl FnOnce() -> Result<AppState, StoreError>,
+    ) -> Result<AppState, StoreError> {
+        let AppState {
+            store,
+            selected,
+            undo,
+            ..
+        } = self;
+        // The file can be open only once.
+        drop(store);
+        let state = open()?;
+        Ok(AppState {
+            selected,
+            undo,
+            ..state
+        })
+    }
+
     pub fn store(&self) -> &Store {
         &self.store
     }

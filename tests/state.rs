@@ -378,3 +378,18 @@ fn step_stops_at_date_limits() {
     add(&mut app, "edge");
     assert_eq!(titles(&app), ["edge"]);
 }
+
+#[test]
+fn reopening_keeps_the_day_and_the_undo() {
+    let (dir, mut app) = open();
+    app.step(2);
+    let id = add(&mut app, "kept");
+    app.delete(id).unwrap();
+    app.step(1);
+    let day = app.selected();
+    let again = || AppState::open(Store::open(dir.path())?, noon(TODAY));
+    let mut app = app.reopen(again).unwrap();
+    assert_eq!(app.selected(), day);
+    assert_eq!(app.undo(), Ok(true));
+    assert_eq!(titles(&app), ["kept"]);
+}

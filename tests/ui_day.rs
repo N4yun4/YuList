@@ -856,7 +856,7 @@ fn a_day_that_cannot_be_read_says_so() {
 }
 
 #[test]
-fn the_details_show_their_own_task_when_a_day_cannot_be_read() {
+fn an_unreadable_day_is_shown_as_such_and_left_again() {
     testing::init_no_event_loop();
     let dir = tempfile::tempdir().unwrap();
     seed(dir.path(), english(), &["a", "b"]);
@@ -872,14 +872,27 @@ fn the_details_show_their_own_task_when_a_day_cannot_be_read() {
         let garbage: &[u8] = b"garbage";
         txn.open_table(tasks).unwrap().insert(3, garbage).unwrap();
     });
+    let message = "The tasks could not be read";
+    let title = |days: i32| {
+        let english = locale::pick(Some("en"), &[]);
+        locale::day_title(english, today() + days.days())
+    };
     let ui = open(dir.path());
-    set_width(&ui, 960.);
-    click(&list_rows(&ui)[0]);
-    press(&ui, Key::Escape);
+    assert!(shown(&ui, "0 of 2 done"));
     press_with(&ui, Key::Alt, Key::RightArrow);
-    assert!(shown(&ui, "The tasks could not be read"));
-    click(&list_rows(&ui)[1]);
-    assert_eq!(field(&ui, "Title"), "b");
+    assert!(shown(&ui, message));
+    assert!(shown(&ui, &title(1)));
+    assert!(!shown(&ui, &title(0)));
+    assert!(shown(&ui, "Today"));
+    assert!(rows(&ui).is_empty());
+    assert!(!shown(&ui, "0 of 2 done"));
+    assert!(!shown(&ui, "Nothing planned for this day"));
+
+    press_with(&ui, Key::Alt, Key::RightArrow);
+    assert!(!shown(&ui, message));
+    assert!(shown(&ui, "Nothing planned for this day"));
+    press_with(&ui, Key::Control, 't');
+    assert_eq!(rows(&ui), ["a", "b"]);
 }
 
 #[test]
@@ -966,4 +979,54 @@ fn a_restore_that_cannot_work_leaves_the_damaged_file_in_place() {
     assert!(!dir.path().join("yulist.corrupt-1.redb").exists());
     let ui = open(dir.path());
     assert!(labels(&ui, AccessibleRole::Tab).is_empty());
+}
+
+#[test]
+fn restoring_works_when_the_damaged_file_has_gone() {
+    testing::init_no_event_loop();
+    let dir = tempfile::tempdir().unwrap();
+    damaged_with_backups(dir.path());
+    let ui = open(dir.path());
+    std::fs::remove_file(dir.path().join("yulist.redb")).unwrap();
+    by_role(&ui, AccessibleRole::Button)[0].invoke_accessible_default_action();
+    assert_eq!(rows(&ui), ["one", "two"]);
+}
+
+#[test]
+fn restoring_fills_an_empty_file_but_keeps_one_with_tasks() {
+    testing::init_no_event_loop();
+    for (there, after) in [
+        (&[] as &[&str], &["one", "two"] as &[&str]),
+        (&["x"], &["x"]),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        damaged_with_backups(dir.path());
+        let ui = open(dir.path());
+        std::fs::remove_file(dir.path().join("yulist.redb")).unwrap();
+        seed(dir.path(), english(), there);
+        by_role(&ui, AccessibleRole::Button)[0].invoke_accessible_default_action();
+        assert_eq!(rows(&ui), after);
+    }
+}
+
+#[test]
+fn a_refused_close_shows_the_title_that_is_too_long() {
+    let (_dir, ui) = start(&["old"]);
+    press(&ui, Key::DownArrow);
+    press(&ui, Key::Return);
+    one(&ui, "Title").set_accessible_value("y".repeat(201));
+    click(&one(&ui, "Settings"));
+    wait(Duration::from_millis(20));
+    assert!(!shown(&ui, TOO_LONG));
+    send(&ui, WindowEvent::CloseRequested);
+    wait(Duration::from_millis(20));
+    assert!(ui.window().window().is_visible());
+    assert!(shown(&ui, TOO_LONG));
+    press_with(&ui, Key::Control, Key::End);
+    press(&ui, Key::Backspace);
+    assert_eq!(
+        field(&ui, "Title").len(),
+        200,
+        "the keyboard is not in the title"
+    );
 }

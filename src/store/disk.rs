@@ -14,6 +14,7 @@ use super::StoreError;
 
 thread_local! {
     static WRITES_LEFT: Cell<Option<u32>> = const { Cell::new(None) };
+    static VANISHES: Cell<bool> = const { Cell::new(false) };
     static GONE: Cell<bool> = const { Cell::new(false) };
     static UNCACHED: Cell<bool> = const { Cell::new(false) };
 }
@@ -21,6 +22,13 @@ thread_local! {
 /// After this many more writes the open file stops working until it is opened again.
 pub(crate) fn fail_after(writes: u32) {
     WRITES_LEFT.set(Some(writes));
+    VANISHES.set(false);
+}
+
+/// Like `fail_after`, but then the whole disk is gone, as after `set_gone(true)`.
+pub(crate) fn vanish_after(writes: u32) {
+    WRITES_LEFT.set(Some(writes));
+    VANISHES.set(true);
 }
 
 /// Whether the failure asked for has not happened. Forgets it.
@@ -82,6 +90,11 @@ struct FailingFile {
 
 impl FailingFile {
     fn check(&self) -> Result<(), BackendError> {
+        if WRITES_LEFT.get() == Some(0) {
+            WRITES_LEFT.set(None);
+            self.broken.store(true, Ordering::Relaxed);
+            GONE.set(VANISHES.get());
+        }
         if GONE.get() || self.broken.load(Ordering::Relaxed) {
             return Err(failure().into());
         }
@@ -90,17 +103,8 @@ impl FailingFile {
 
     fn check_write(&self) -> Result<(), BackendError> {
         self.check()?;
-        match WRITES_LEFT.get() {
-            Some(0) => {
-                WRITES_LEFT.set(None);
-                self.broken.store(true, Ordering::Relaxed);
-                self.check()
-            }
-            left => {
-                WRITES_LEFT.set(left.map(|left| left - 1));
-                Ok(())
-            }
-        }
+        WRITES_LEFT.set(WRITES_LEFT.get().map(|left| left - 1));
+        Ok(())
     }
 }
 

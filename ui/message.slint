@@ -21,7 +21,6 @@ export component Message inherits Rectangle {
         text := Text {
             horizontal-stretch: 1;
             text: App.notice == Notice.task-deleted ? @tr("Task deleted")
-                : App.notice == Notice.read-failed ? @tr("The tasks could not be read")
                 : App.notice == Notice.backup-failed ? @tr("Today's backup could not be written")
                 : @tr("The change could not be saved");
             color: App.notice == Notice.task-deleted ? Theme.text : Theme.warning;

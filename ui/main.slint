@@ -1,5 +1,5 @@
 import { Palette } from "std-widgets.slint";
-import { App, Notice, StartProblem, View } from "app.slint";
+import { App, Notice, StartProblem, TitleIssue, View } from "app.slint";
 import { NavItem } from "components.slint";
 import { DayView } from "day.slint";
 import { Message } from "message.slint";
@@ -33,7 +33,13 @@ export component MainWindow inherits Window {
     init => { root.follow-theme(); }
     changed dark => { root.follow-theme(); }
     // Whatever had the keyboard may be gone now, and shortcuts need something focused.
-    changed view => { keys.focus(); }
+    changed view => {
+        if (App.view == View.day && App.detail-open && App.detail-issue == TitleIssue.too-long) {
+            day.focus-detail-title();
+        } else {
+            keys.focus();
+        }
+    }
     changed ready => { keys.focus(); }
 
     keys := FocusScope {

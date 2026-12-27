@@ -1,5 +1,5 @@
 export enum View { day, settings }
-export enum Notice { none, task-deleted, save-failed, read-failed, backup-failed }
+export enum Notice { none, task-deleted, save-failed, backup-failed }
 export enum TitleIssue { none, empty, too-long }
 /// Why there is no task list to show.
 export enum StartProblem { none, damaged, too-new, in-use, unreadable }
@@ -26,6 +26,8 @@ export global App {
 
     // The day
     in property <string> day-title;
+    /// The tasks of the day exist but cannot be read.
+    in property <bool> day-unreadable;
     in property <bool> is-today: true;
     in property <int> done-count;
     in property <int> total-count;

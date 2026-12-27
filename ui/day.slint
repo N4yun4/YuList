@@ -161,13 +161,15 @@ export component DayView inherits Rectangle {
                         padding-right: 32px;
                         spacing: 6px;
                         Text {
-                            text: App.total-count > 0 ? @tr("Everything is done") : @tr("Nothing planned for this day");
-                            color: Theme.text;
+                            text: App.day-unreadable ? @tr("The tasks could not be read")
+                                : App.total-count > 0 ? @tr("Everything is done") : @tr("Nothing planned for this day");
+                            color: App.day-unreadable ? Theme.warning : Theme.text;
+                            accessible-live-region: polite;
                             font-size: Theme.heading-size;
                             horizontal-alignment: center;
                             wrap: word-wrap;
                         }
-                        Text {
+                        if !App.day-unreadable: Text {
                             text: @tr("Press {} to add a task", "Ctrl+N");
                             color: Theme.muted;
                             horizontal-alignment: center;

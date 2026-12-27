@@ -199,3 +199,50 @@ fn a_restore_that_fails_anywhere_leaves_the_damaged_file_in_place() {
     };
     assert!((0..200).any(recover_failing_after));
 }
+
+#[test]
+fn an_undo_that_could_not_be_written_can_be_tried_again() {
+    let (dir, ui) = start(&["a", "b"]);
+    press(&ui, Key::DownArrow);
+    press(&ui, Key::Delete);
+    disk::fail_after(0);
+    click(&one(&ui, "Undo"));
+    assert!(shown(&ui, NOT_SAVED));
+    assert_eq!(rows(&ui), ["b"]);
+    press_with(&ui, Key::Control, 'z');
+    assert_eq!(rows(&ui), ["a", "b"]);
+    assert!(!shown(&ui, NOT_SAVED));
+    assert_eq!(saved(dir.path(), ui).len(), 2);
+}
+
+/// Deletes a task on a disk that breaks after some writes. Returns whether it held out.
+fn delete_failing_after(writes: u32, vanish: bool) -> bool {
+    let dir = tempfile::tempdir().unwrap();
+    seed(dir.path(), english(), &["a", "b"]);
+    let ui = open(dir.path());
+    press(&ui, Key::DownArrow);
+    match vanish {
+        true => disk::vanish_after(writes),
+        false => disk::fail_after(writes),
+    }
+    press(&ui, Key::Delete);
+    let held_out = disk::still_waiting();
+    disk::set_gone(false);
+    if labels(&ui, AccessibleRole::Tab).is_empty() {
+        by_role(&ui, AccessibleRole::Button)[0].invoke_accessible_default_action();
+    }
+    if shown(&ui, "Undo") {
+        click(&one(&ui, "Undo"));
+        assert_eq!(rows(&ui), ["a", "b"], "write {writes}, vanish {vanish}");
+    }
+    held_out
+}
+
+#[test]
+fn undo_is_offered_only_when_it_works() {
+    disk::turn_cache_off();
+    testing::init_no_event_loop();
+    for vanish in [false, true] {
+        assert!((0..50).any(|writes| delete_failing_after(writes, vanish)));
+    }
+}

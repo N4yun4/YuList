@@ -94,20 +94,24 @@ impl Bridge {
         if let Some(backup) = backup {
             store::check(backup)?;
         }
+        let fill = |state: AppState| {
+            if let Some(backup) = backup {
+                store::import(state.store(), backup, &self.dir, Timestamp::now())?;
+            }
+            Ok(state)
+        };
         match self.open_state() {
             Err(StoreError::Corrupt) => {}
+            // The damaged file has gone, or an earlier attempt could not put it back.
+            Ok(state) if state.store().all().is_ok_and(|tasks| tasks.is_empty()) => {
+                return fill(state);
+            }
             // Someone has put a good file there meanwhile. It is not ours to replace.
             other => return Ok(other?),
         }
         let aside = store::set_aside_corrupt(&self.dir).map_err(StoreError::from)?;
-        let fill = || {
-            let store = Store::open(&self.dir)?;
-            if let Some(backup) = backup {
-                store::import(&store, backup, &self.dir, Timestamp::now())?;
-            }
-            Ok(AppState::open(store, now())?)
-        };
-        fill().inspect_err(|_| {
+        let filled = self.open_state().map_err(ImportError::from).and_then(fill);
+        filled.inspect_err(|_| {
             // Nothing more can be done if this fails: both files are still in the folder.
             let _ = store::put_back(&self.dir, &aside);
         })
