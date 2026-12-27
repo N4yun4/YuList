@@ -45,6 +45,10 @@ windows-sys = { version = "0.61", features = [
 [build-dependencies]
 slint-build = { version = "=1.19.1", default-features = false, features = ["compat-1-18"] }
 
+# The exe's icon and version details need a resource compiler, which the GNU toolchain lacks.
+[target.'cfg(all(windows, target_env = "msvc"))'.build-dependencies]
+winresource = { version = "0.1.34", default-features = false }
+
 [dev-dependencies]
 i-slint-backend-testing = "=1.19.1"
 tempfile = "3"

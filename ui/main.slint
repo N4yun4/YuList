@@ -20,6 +20,8 @@ export component MainWindow inherits Window {
     property <bool> asking: Prefs.question != Question.none;
 
     title: "YuList";
+    icon: @image-url("../assets/icon.png");
+    out property <image> app-icon: self.icon;
     preferred-width: 960px;
     preferred-height: 640px;
     min-width: 720px;

@@ -1076,3 +1076,12 @@ fn undo_keeps_the_keyboard_while_the_user_is_elsewhere() {
     press(&ui, Key::Return);
     assert_eq!(rows(&ui), ["a", "b"]);
 }
+
+#[test]
+fn the_window_carries_the_app_icon() {
+    let (_dir, ui) = start(&[]);
+    let icon = ui.window().get_app_icon();
+    assert_eq!(icon.size(), [256, 256].into());
+    // The window system gets these pixels; without a decoder there would be none.
+    assert!(icon.to_rgba8().is_some());
+}
