@@ -1,0 +1,380 @@
+use jiff::Timestamp;
+use jiff::civil::{Date, DateTime, date};
+use tempfile::TempDir;
+use yulist::app::{ActionError, AppState};
+use yulist::domain::{Period, TitleError};
+use yulist::store::{NewTaskPosition, Settings, Store};
+
+const TODAY: Date = Date::constant(2027, 1, 10);
+
+fn noon(day: Date) -> DateTime {
+    day.at(12, 0, 0, 0)
+}
+
+fn stamp() -> Timestamp {
+    "2027-01-10T12:00:00Z".parse().unwrap()
+}
+
+/// The folder is returned so it outlives the state.
+fn open() -> (TempDir, AppState) {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::open(dir.path()).unwrap();
+    let app = AppState::open(store, noon(TODAY)).unwrap();
+    (dir, app)
+}
+
+fn add(app: &mut AppState, title: &str) -> u64 {
+    app.add(title, stamp()).unwrap()
+}
+
+fn titles(app: &AppState) -> Vec<String> {
+    app.tasks().unwrap().into_iter().map(|t| t.title).collect()
+}
+
+fn set(app: &mut AppState, change: impl FnOnce(&mut Settings)) {
+    let mut settings = app.settings().clone();
+    change(&mut settings);
+    app.update_settings(settings, noon(TODAY)).unwrap();
+}
+
+#[test]
+fn clock_follows_today_only_when_viewing_today() {
+    let (_dir, mut app) = open();
+    let tomorrow = date(2027, 1, 11);
+    assert!(!app.clock(TODAY.at(23, 59, 0, 0)));
+    assert!(app.clock(noon(tomorrow)));
+    assert_eq!((app.today(), app.selected()), (tomorrow, tomorrow));
+
+    app.step(-3);
+    assert!(app.clock(noon(date(2027, 1, 12))));
+    assert_eq!(app.selected(), date(2027, 1, 8));
+    assert_eq!(app.today(), date(2027, 1, 12));
+}
+
+#[test]
+fn day_start_hour_moves_midnight() {
+    let (_dir, mut app) = open();
+    let next = date(2027, 1, 11);
+    let mut settings = app.settings().clone();
+    settings.day_start_hour = 4;
+    app.update_settings(settings.clone(), next.at(2, 0, 0, 0))
+        .unwrap();
+    assert_eq!((app.today(), app.selected()), (TODAY, TODAY));
+    assert!(!app.clock(next.at(3, 59, 0, 0)));
+    assert!(app.clock(next.at(4, 0, 0, 0)));
+    assert_eq!(app.today(), next);
+
+    settings.day_start_hour = 6;
+    app.update_settings(settings, next.at(4, 0, 0, 0)).unwrap();
+    assert_eq!((app.today(), app.selected()), (TODAY, TODAY));
+    assert_eq!(app.store().settings().unwrap().day_start_hour, 6);
+}
+
+#[test]
+fn open_reads_the_stored_settings() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::open(dir.path()).unwrap();
+    let settings = Settings {
+        day_start_hour: 4,
+        ..Settings::default()
+    };
+    store.save_settings(&settings).unwrap();
+    let app = AppState::open(store, date(2027, 1, 11).at(2, 0, 0, 0)).unwrap();
+    assert_eq!(app.settings(), &settings);
+    assert_eq!((app.today(), app.selected()), (TODAY, TODAY));
+}
+
+#[test]
+fn add_cleans_the_title_and_edit_does_too() {
+    let (_dir, mut app) = open();
+    let id = add(&mut app, "  beli \n galon ");
+    assert_eq!(titles(&app), ["beli galon"]);
+    app.edit(id, " cuci\tbaju ", "note", true, TODAY).unwrap();
+    let task = app.store().get(id).unwrap().unwrap();
+    assert_eq!(task.title, "cuci baju");
+    assert_eq!(task.note, "note");
+    assert!(task.important);
+    assert_eq!(task.period, Period::Day(TODAY));
+    assert_eq!(task.created_at, stamp());
+}
+
+#[test]
+fn bad_input_is_reported() {
+    let (_dir, mut app) = open();
+    let id = add(&mut app, "a");
+    let long = "x".repeat(201);
+    assert_eq!(
+        app.add(&long, stamp()),
+        Err(ActionError::Title(TitleError::TooLong))
+    );
+    assert_eq!(
+        app.edit(id, " ", "", false, TODAY),
+        Err(ActionError::Title(TitleError::Empty))
+    );
+    assert_eq!(
+        app.edit(99, "b", "", false, TODAY),
+        Err(ActionError::Missing)
+    );
+    assert_eq!(app.toggle(99, stamp()), Err(ActionError::Missing));
+    assert_eq!(app.delete(99), Err(ActionError::Missing));
+    assert_eq!(app.reorder(99, 0), Err(ActionError::Missing));
+    assert_eq!(titles(&app), ["a"]);
+}
+
+#[test]
+fn undo_delete_restores_same_position() {
+    let (_dir, mut app) = open();
+    add(&mut app, "a");
+    let b = add(&mut app, "b");
+    add(&mut app, "c");
+    app.delete(b).unwrap();
+    assert_eq!(titles(&app), ["a", "c"]);
+    assert_eq!(app.undo(), Ok(true));
+    assert_eq!(titles(&app), ["a", "b", "c"]);
+}
+
+#[test]
+fn undo_after_navigating_returns_to_task_day() {
+    let (_dir, mut app) = open();
+    let id = add(&mut app, "a");
+    app.delete(id).unwrap();
+    app.step(5);
+    assert_eq!(app.undo(), Ok(true));
+    assert_eq!(app.selected(), TODAY);
+    assert_eq!(titles(&app), ["a"]);
+}
+
+#[test]
+fn undo_covers_add_toggle_and_edit() {
+    let (_dir, mut app) = open();
+    let id = add(&mut app, "a");
+    app.step(2);
+    assert_eq!(app.undo(), Ok(true));
+    assert_eq!(app.selected(), TODAY);
+    assert!(titles(&app).is_empty());
+
+    let id2 = add(&mut app, "b");
+    assert_ne!(id, id2);
+    app.toggle(id2, stamp()).unwrap();
+    assert_eq!(app.progress(), Ok((1, 1)));
+    app.step(1);
+    assert_eq!(app.undo(), Ok(true));
+    assert_eq!((app.selected(), app.progress()), (TODAY, Ok((0, 1))));
+
+    let moved = date(2027, 1, 20);
+    app.edit(id2, "c", "n", true, moved).unwrap();
+    assert!(titles(&app).is_empty());
+    app.select(moved);
+    assert_eq!(titles(&app), ["c"]);
+    assert_eq!(app.undo(), Ok(true));
+    assert_eq!(app.selected(), TODAY);
+    assert_eq!(titles(&app), ["b"]);
+}
+
+#[test]
+fn toggle_twice_reopens_the_task() {
+    let (_dir, mut app) = open();
+    let id = add(&mut app, "a");
+    app.toggle(id, stamp()).unwrap();
+    assert_eq!(app.store().get(id).unwrap().unwrap().done_at, Some(stamp()));
+    app.toggle(id, stamp()).unwrap();
+    assert_eq!(app.store().get(id).unwrap().unwrap().done_at, None);
+}
+
+#[test]
+fn undo_twice_is_noop() {
+    let (_dir, mut app) = open();
+    assert_eq!(app.undo(), Ok(false));
+    add(&mut app, "a");
+    add(&mut app, "b");
+    assert_eq!(app.undo(), Ok(true));
+    assert_eq!(app.undo(), Ok(false));
+    assert_eq!(titles(&app), ["a"]);
+}
+
+#[test]
+fn settings_change_keeps_undo() {
+    let (_dir, mut app) = open();
+    let id = add(&mut app, "a");
+    app.delete(id).unwrap();
+    set(&mut app, |s| s.hide_done = true);
+    assert_eq!(app.undo(), Ok(true));
+    assert_eq!(titles(&app), ["a"]);
+}
+
+#[test]
+fn data_replaced_drops_undo() {
+    let (_dir, mut app) = open();
+    add(&mut app, "a");
+    app.data_replaced();
+    assert_eq!(app.undo(), Ok(false));
+    assert_eq!(titles(&app), ["a"]);
+}
+
+#[test]
+fn actions_without_effect_keep_undo() {
+    let (_dir, mut app) = open();
+    let a = add(&mut app, "a");
+    let b = add(&mut app, "b");
+    app.delete(b).unwrap();
+    app.edit(a, " a ", "", false, TODAY).unwrap();
+    app.reorder(a, 0).unwrap();
+    app.reorder(a, 50).unwrap();
+    assert_eq!(app.undo(), Ok(true));
+    assert_eq!(titles(&app), ["a", "b"]);
+}
+
+#[test]
+fn failed_add_keeps_undo() {
+    let (_dir, mut app) = open();
+    let id = add(&mut app, "a");
+    app.delete(id).unwrap();
+    assert_eq!(
+        app.add("  ", stamp()),
+        Err(ActionError::Title(TitleError::Empty))
+    );
+    assert_eq!(app.undo(), Ok(true));
+    assert_eq!(titles(&app), ["a"]);
+}
+
+#[test]
+fn reorder_many_times_keeps_order() {
+    let (_dir, mut app) = open();
+    let mut expected: Vec<String> = ["a", "b", "c", "d", "e"].map(String::from).into();
+    for title in &expected {
+        add(&mut app, title);
+    }
+    for _ in 0..200 {
+        let last = app.tasks().unwrap().last().unwrap().id;
+        let before = titles(&app);
+        app.reorder(last, 1).unwrap();
+        let moved = expected.pop().unwrap();
+        expected.insert(1, moved);
+        assert_eq!(titles(&app), expected);
+        assert_ne!(before, expected);
+    }
+}
+
+#[test]
+fn one_undo_restores_a_renumbering_reorder() {
+    let (_dir, mut app) = open();
+    for title in ["a", "b", "c"] {
+        add(&mut app, title);
+    }
+    // Halving the gap at index 1 runs out of room, so some move rewrites several tasks.
+    let mut renumbered = false;
+    for _ in 0..30 {
+        let before = app.tasks().unwrap();
+        let last = before.last().unwrap().id;
+        app.reorder(last, 1).unwrap();
+        let changed = app
+            .tasks()
+            .unwrap()
+            .iter()
+            .filter(|t| !before.contains(t))
+            .count();
+        if changed > 1 {
+            assert_eq!(app.undo(), Ok(true));
+            assert_eq!(app.tasks().unwrap(), before);
+            renumbered = true;
+            break;
+        }
+    }
+    assert!(renumbered);
+}
+
+#[test]
+fn reorder_with_hidden_and_grouped_done() {
+    for (hide_done, done_to_bottom) in [(true, false), (false, true), (true, true)] {
+        let (_dir, mut app) = open();
+        let ids: Vec<u64> = ["a", "x", "b", "y", "c"]
+            .iter()
+            .map(|title| add(&mut app, title))
+            .collect();
+        app.toggle(ids[1], stamp()).unwrap();
+        app.toggle(ids[3], stamp()).unwrap();
+        set(&mut app, |s| {
+            s.hide_done = hide_done;
+            s.done_to_bottom = done_to_bottom;
+        });
+        let done: &[&str] = if hide_done { &[] } else { &["x", "y"] };
+        let expect = |open: [&'static str; 3]| [&open[..], done].concat();
+
+        app.reorder(ids[4], 0).unwrap();
+        assert_eq!(titles(&app), expect(["c", "a", "b"]));
+        app.reorder(ids[4], 1).unwrap();
+        assert_eq!(titles(&app), expect(["a", "c", "b"]));
+        app.reorder(ids[0], 2).unwrap();
+        assert_eq!(titles(&app), expect(["c", "b", "a"]));
+        // Past the end of the open group, the task stops at the group's end.
+        app.reorder(ids[4], 4).unwrap();
+        assert_eq!(titles(&app), expect(["b", "a", "c"]));
+    }
+
+    let (_dir, mut app) = open();
+    let ids: Vec<u64> = ["x", "a", "y"]
+        .iter()
+        .map(|title| add(&mut app, title))
+        .collect();
+    app.toggle(ids[0], stamp()).unwrap();
+    app.toggle(ids[2], stamp()).unwrap();
+    set(&mut app, |s| s.done_to_bottom = true);
+    app.reorder(ids[2], 0).unwrap();
+    assert_eq!(titles(&app), ["a", "y", "x"]);
+}
+
+#[test]
+fn new_task_position_top_and_bottom() {
+    let (_dir, mut app) = open();
+    add(&mut app, "a");
+    add(&mut app, "b");
+    let tomorrow = date(2027, 1, 11);
+    app.select(tomorrow);
+    let c = add(&mut app, "c");
+    let d = add(&mut app, "d");
+    app.select(TODAY);
+
+    app.edit(c, "c", "", false, TODAY).unwrap();
+    assert_eq!(titles(&app), ["a", "b", "c"]);
+
+    set(&mut app, |s| s.new_task_position = NewTaskPosition::Top);
+    add(&mut app, "top");
+    assert_eq!(titles(&app), ["top", "a", "b", "c"]);
+    app.edit(d, "d", "", false, TODAY).unwrap();
+    assert_eq!(titles(&app), ["d", "top", "a", "b", "c"]);
+}
+
+#[test]
+fn done_to_bottom_is_display_only() {
+    let (_dir, mut app) = open();
+    let a = add(&mut app, "a");
+    add(&mut app, "b");
+    app.toggle(a, stamp()).unwrap();
+    set(&mut app, |s| s.done_to_bottom = true);
+    assert_eq!(titles(&app), ["b", "a"]);
+    set(&mut app, |s| s.done_to_bottom = false);
+    assert_eq!(titles(&app), ["a", "b"]);
+    set(&mut app, |s| s.hide_done = true);
+    assert_eq!(titles(&app), ["b"]);
+    assert_eq!(app.progress(), Ok((1, 2)));
+}
+
+#[test]
+fn step_stops_at_date_limits() {
+    let (_dir, mut app) = open();
+    for (days, limit) in [
+        (i64::MAX, Date::MAX),
+        (i64::MIN, Date::MIN),
+        (7_000_000, Date::MAX),
+        (-7_000_000, Date::MIN),
+    ] {
+        app.select(TODAY);
+        app.step(days);
+        assert_eq!(app.selected(), limit);
+    }
+    app.step(-1);
+    assert_eq!(app.selected(), Date::MIN);
+    assert_eq!(app.tasks(), Ok(vec![]));
+    add(&mut app, "edge");
+    assert_eq!(titles(&app), ["edge"]);
+}
