@@ -34,6 +34,8 @@ export struct Cell {
     tasks: [TaskRow],
     done: int,
     total: int,
+    /// Those that are not hidden.
+    listed: int,
 }
 
 export struct Figure { done: int, total: int }

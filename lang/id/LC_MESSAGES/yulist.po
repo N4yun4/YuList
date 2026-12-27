@@ -474,7 +474,7 @@ msgid "+{} more"
 msgstr "+{} lagi"
 
 msgid "Add task for the week"
-msgstr "Tambah tugas untuk minggu ini"
+msgstr "Tambah tugas untuk satu minggu"
 
 msgid "Add task on {}"
 msgstr "Tambah tugas pada {}"
@@ -537,7 +537,7 @@ msgid "Target of {}"
 msgstr "Target {}"
 
 msgid "Targets for the month go here. Drag one onto a day when you take it up."
-msgstr "Target bulan ini ditulis di sini. Seret ke sebuah tanggal saat mulai dikerjakan."
+msgstr "Target untuk satu bulan ditulis di sini. Seret ke sebuah tanggal saat mulai dikerjakan."
 
 msgid "This month"
 msgstr "Bulan ini"

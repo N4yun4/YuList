@@ -13,7 +13,7 @@ component MonthDay inherits Rectangle {
     property <bool> words: self.width >= 82px * Theme.scale && root.slots >= 1;
     property <int> slots: floor((self.height - root.head - 3px) / root.line);
     /// At most three, and one less where the line for the others would not fit.
-    property <int> fit: root.day.total <= min(root.slots, 3) ? root.day.total : clamp(root.slots - 1, 0, 3);
+    property <int> fit: root.day.listed <= min(root.slots, 3) ? root.day.listed : clamp(root.slots - 1, 0, 3);
     property <bool> target: Drag.over(self.absolute-position, self.width, self.height);
 
     border-radius: 9px;
@@ -68,13 +68,13 @@ component MonthDay inherits Rectangle {
             border-radius: 2.5px;
             background: Theme.accent;
         }
-        if root.day.total > root.fit: Text {
+        if root.day.listed > root.fit: Text {
             x: 8px;
             y: root.fit * root.line;
             width: parent.width - 12px;
             height: root.line;
-            text: root.fit == 0 ? @tr("{n} task" | "{n} tasks" % root.day.total)
-                : @tr("+{} more", root.day.total - root.fit);
+            text: root.fit == 0 ? @tr("{n} task" | "{n} tasks" % root.day.listed)
+                : @tr("+{} more", root.day.listed - root.fit);
             color: Theme.muted;
             font-size: 11px * Theme.scale;
             vertical-alignment: center;
@@ -206,6 +206,7 @@ export component MonthView inherits Rectangle {
             tasks: App.tasks;
             row-place: { x: 6px, y: list.y + max(0, App.current) * Theme.slim-height };
             open(id) => { root.open(id, true); }
+            side => { days.focus(); }
         }
         HorizontalLayout {
             x: 14px;

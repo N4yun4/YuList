@@ -536,7 +536,16 @@ impl Bridge {
 
     /// Unlike `act`, saves the panel afterwards: saved first, its text would be what is undone.
     fn undo(&self) {
-        let Some(result) = self.state.borrow_mut().as_mut().map(AppState::undo) else {
+        let detail_open = self.ui(|_, app| app.get_detail_open());
+        let undo = |state: &mut AppState| {
+            let result = state.undo();
+            // The home page has no place for an open task.
+            if detail_open && state.page() == Page::Home {
+                state.show(Page::Day);
+            }
+            result
+        };
+        let Some(result) = self.state.borrow_mut().as_mut().map(undo) else {
             return;
         };
         self.finish(result.as_ref().err());

@@ -12,7 +12,24 @@ export global Drag {
     in-out property <length> y;
     /// Over the list it comes from, where it only changes its place.
     in-out property <bool> at-home;
+    // The task that was clicked last in any card, when and where.
+    property <string> clicked-id;
+    property <duration> clicked-at: -1s;
+    property <length> clicked-x;
+    property <length> clicked-y;
 
+    public function clicked(id: string, place: Point) {
+        self.clicked-id = id;
+        self.clicked-at = animation-tick();
+        self.clicked-x = place.x;
+        self.clicked-y = place.y;
+    }
+    /// Whether this is the second click of two that was meant for another task: the first one
+    /// opened it, and the cards have moved under the pointer. Slint counts clicks by element.
+    public function is-stray(id: string, place: Point) -> bool {
+        id != self.clicked-id && animation-tick() - self.clicked-at < 500ms
+            && abs(place.x - self.clicked-x) < 10px && abs(place.y - self.clicked-y) < 10px
+    }
     public function start(title: string) {
         self.title = title;
         self.active = true;
@@ -118,6 +135,8 @@ export component SlimList inherits Rectangle {
     /// The pointer wants the menu of a row, at a place in the window.
     callback menu(row: int, place: Point);
     callback pressed();
+    /// A click where no task is.
+    callback clicked-empty();
     /// The dragged task was let go outside this list.
     callback dropped(id: string);
 
@@ -196,7 +215,12 @@ export component SlimList inherits Rectangle {
                     } else {
                         root.dropped(self.id);
                     }
-                } else if (self.from >= 0 && self.from == root.row-at(self.mouse-y)) {
+                } else if (Drag.is-stray(self.id, self.place())) {
+                    // Nothing was meant for this place.
+                } else if (self.from < 0) {
+                    if (self.has-hover) { root.clicked-empty(); }
+                } else if (self.from == root.row-at(self.mouse-y)) {
+                    Drag.clicked(self.id, self.place());
                     if (self.mouse-x < 28px * Theme.scale) {
                         App.toggle(self.id);
                     } else {

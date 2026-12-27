@@ -53,7 +53,8 @@ export component PageView inherits Rectangle {
     }
     function open(id: string, by-keyboard: bool) {
         if (!App.open-detail(id)) { return; }
-        if (by-keyboard || !root.wide) {
+        // The panel lies where the targets of a month are, and what is hidden has no keyboard.
+        if (by-keyboard || !root.wide || root.on-month) {
             detail.focus-title();
         } else {
             root.focus-body(false);

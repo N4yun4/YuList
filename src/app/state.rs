@@ -373,6 +373,10 @@ impl AppState {
         };
         self.store.apply(&undo.changes)?;
         (self.page, self.selected) = undo.place;
+        // Midnight has passed since, and the home page is about today only.
+        if self.page == Page::Home && self.selected != self.today {
+            self.page = Page::Day;
+        }
         self.undo = None;
         Ok(true)
     }

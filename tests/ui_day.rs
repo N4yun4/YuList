@@ -890,8 +890,9 @@ fn an_unreadable_day_is_shown_as_such_and_left_again() {
     assert!(shown(&ui, "0 of 2 done"));
     press_with(&ui, Key::Alt, Key::RightArrow);
     assert!(shown(&ui, message));
-    assert!(shown(&ui, &title(1)));
-    assert!(!shown(&ui, &title(0)));
+    // The sidebar names the days of the week as well.
+    let shown_title = ui.window().global::<App>().get_title();
+    assert_eq!(shown_title, title(1));
     assert!(shown(&ui, "Today"));
     assert!(rows(&ui).is_empty());
     assert!(!shown(&ui, "0 of 2 done"));
@@ -1107,9 +1108,13 @@ fn move_to_a_neighbouring_day(ui: &Ui) {
 }
 
 fn button(ui: &Ui, label: &str) -> ElementHandle {
-    let mut buttons = by_role(ui, AccessibleRole::Button).into_iter();
+    let mut buttons = by_role(ui, AccessibleRole::Button);
+    buttons.retain(|button| button.accessible_label().is_some_and(|name| name == label));
+    // A day is in the sidebar too, further to the left.
+    let x = |button: &ElementHandle| button.absolute_position().x;
     buttons
-        .find(|button| button.accessible_label().is_some_and(|name| name == label))
+        .into_iter()
+        .max_by(|a, b| x(a).total_cmp(&x(b)))
         .unwrap_or_else(|| panic!("no button {label:?}"))
 }
 

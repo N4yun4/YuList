@@ -550,3 +550,13 @@ fn the_app_opens_with_the_chosen_page() {
     let app = AppState::open(Store::open(dir.path()).unwrap(), noon(TODAY)).unwrap();
     assert_eq!((app.page(), app.period()), (Page::Month, JANUARY));
 }
+
+#[test]
+fn undo_on_a_later_day_does_not_show_an_old_day_as_home() {
+    let (_dir, mut app) = open_on(Page::Home);
+    let id = add(&mut app, "a");
+    app.toggle(id, stamp()).unwrap();
+    assert!(app.clock(noon(date(2027, 1, 11))));
+    assert_eq!(app.undo(), Ok(true));
+    assert_eq!((app.page(), app.selected()), (Page::Day, TODAY));
+}

@@ -12,6 +12,7 @@ component WeekCard inherits Rectangle {
     callback open(id: string);
     callback menu(row: int, place: Point);
     callback pressed();
+    callback clicked();
     callback add();
     property <bool> whole: root.index == 7;
     property <bool> chosen: App.cell == root.index;
@@ -26,7 +27,16 @@ component WeekCard inherits Rectangle {
     accessible-role: groupbox;
     accessible-label: root.whole ? root.name : root.cell.label;
 
-    TouchArea { clicked => { root.pressed(); } }
+    TouchArea {
+        clicked => {
+            if (!Drag.is-stray("", {
+                x: self.absolute-position.x + self.mouse-x,
+                y: self.absolute-position.y + self.mouse-y,
+            })) {
+                root.clicked();
+            }
+        }
+    }
     head := HorizontalLayout {
         y: 6px;
         x: 6px;
@@ -82,6 +92,7 @@ component WeekCard inherits Rectangle {
         open(id) => { root.open(id); }
         menu(row, place) => { root.menu(row, place); }
         pressed => { root.pressed(); }
+        clicked-empty => { root.clicked(); }
         dropped(id) => { root.dropped(id); }
     }
     callback dropped(id: string);
@@ -153,10 +164,17 @@ export component WeekView inherits Rectangle {
             open(id) => { root.open(id, false); }
             menu(row, place) => {
                 root.choose-cell(i);
+                // A text that cannot be saved keeps its task open.
+                if (App.cell != i) { return; }
                 App.current = row;
                 keys.show-menu(row, place);
             }
             pressed => {
+                // Closing the open task would move the cards away under the pointer.
+                if (!App.detail-open) { root.choose-cell(i); }
+                keys.take-focus(false);
+            }
+            clicked => {
                 root.choose-cell(i);
                 keys.take-focus(false);
             }

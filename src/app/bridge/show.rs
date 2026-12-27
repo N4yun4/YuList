@@ -247,6 +247,7 @@ impl Bridge {
             tasks,
             done: count(group.done),
             total: count(group.total),
+            listed: count(group.tasks.len()),
         }
     }
 

@@ -3,12 +3,14 @@
 #[allow(dead_code)]
 mod drive;
 
+use std::time::Duration;
+
 use drive::*;
 use i_slint_backend_testing::{self as testing, AccessibleRole, ElementHandle};
 use jiff::civil::{Date, Weekday};
 use jiff::{Timestamp, ToSpan, ZonedDateTime};
 use slint::platform::{Key, PointerEventButton, WindowEvent};
-use slint::{ComponentHandle, LogicalPosition};
+use slint::{ComponentHandle, LogicalPosition, Model};
 use tempfile::TempDir;
 use yulist::app::bridge::{App, Ui, View, build};
 use yulist::app::{AppState, locale};
@@ -389,4 +391,130 @@ fn text_that_is_too_long_keeps_its_page() {
     one(&ui, "Title").set_accessible_value("short");
     press_with(&ui, Key::Control, '3');
     assert_eq!(view(&ui), View::Month);
+}
+
+/// The other days of this week, first to last.
+fn other_days() -> Vec<Date> {
+    let Period::Week(monday) = week() else {
+        unreachable!()
+    };
+    let days = (0..7).map(|n| monday + n.days());
+    days.filter(|date| *date != today()).collect()
+}
+
+#[test]
+fn another_card_is_used_while_a_task_is_open() {
+    let days = other_days();
+    let (near, far) = (Period::Day(days[1]), Period::Day(days[2]));
+    let (dir, ui) = start_on(Page::Week, &[("open", near), ("other", far)]);
+    let place = |ui: &Ui| {
+        let row = row(ui, "other");
+        // Right of the tick, where a wider card would have it.
+        let corner = row.absolute_position();
+        LogicalPosition::new(corner.x + 40., corner.y + row.size().height / 2.)
+    };
+    // Neither a still pointer nor one that trembles a little ticks or moves the task.
+    for tremble in [0., 2.] {
+        click(&row(&ui, "open"));
+        assert_eq!(field(&ui, "Title"), "open");
+        wait(Duration::from_secs(1));
+        let position = place(&ui);
+        let button = PointerEventButton::Left;
+        send(&ui, WindowEvent::PointerMoved { position });
+        send(&ui, WindowEvent::PointerPressed { position, button });
+        let position = LogicalPosition::new(position.x + tremble, position.y);
+        send(&ui, WindowEvent::PointerMoved { position });
+        send(&ui, WindowEvent::PointerReleased { position, button });
+        assert_eq!(field(&ui, "Title"), "other");
+        assert!(!checked(&ui, "other"));
+        wait(Duration::from_secs(1));
+    }
+    // An empty place of another card closes the panel.
+    click(&place_of(&ui, AccessibleRole::Groupbox, days[3]));
+    assert!(!shown(&ui, "Delete task"));
+    assert!(periods(&dir, ui).contains(&("other".into(), far)));
+}
+
+#[test]
+fn the_second_click_of_a_double_click_does_not_reach_another_task() {
+    let days = other_days();
+    let tasks: Vec<_> = (0..6)
+        .map(|n| (["a", "b", "c", "d", "e", "f"][n], Period::Day(days[n])))
+        .collect();
+    let (_dir, ui) = start_on(Page::Week, &tasks);
+    let at = middle(&row(&ui, "b"));
+    let button = PointerEventButton::Left;
+    for _ in 0..2 {
+        send(&ui, WindowEvent::PointerMoved { position: at });
+        send(
+            &ui,
+            WindowEvent::PointerPressed {
+                position: at,
+                button,
+            },
+        );
+        send(
+            &ui,
+            WindowEvent::PointerReleased {
+                position: at,
+                button,
+            },
+        );
+    }
+    assert_eq!(field(&ui, "Title"), "b");
+    assert!(tasks.iter().all(|(title, _)| !checked(&ui, title)));
+}
+
+#[test]
+fn the_keyboard_works_after_a_target_was_opened() {
+    let (_dir, ui) = start_on(Page::Month, &[("target", month())]);
+    click(&row(&ui, "target"));
+    assert_eq!(field(&ui, "Title"), "target");
+    press(&ui, Key::Escape);
+    assert!(!shown(&ui, "Delete task"));
+    press(&ui, Key::Space);
+    assert!(checked(&ui, "target"));
+    // From the targets to the days, and into one of them.
+    press(&ui, Key::LeftArrow);
+    press(&ui, Key::RightArrow);
+    press(&ui, Key::Return);
+    assert_eq!(view(&ui), View::Day);
+}
+
+#[test]
+fn hidden_tasks_are_not_announced_in_the_month() {
+    testing::init_no_event_loop();
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::open(dir.path()).unwrap();
+    let settings = Settings {
+        first_page: Page::Month,
+        hide_done: true,
+        ..english()
+    };
+    store.save_settings(&settings).unwrap();
+    let mut state = AppState::open(store, ZonedDateTime::now().datetime()).unwrap();
+    for title in ["a", "b", "c", "d", "e"] {
+        let id = state.add_to(title, day(0), Timestamp::now()).unwrap();
+        if title != "a" {
+            state.toggle(id, Timestamp::now()).unwrap();
+        }
+    }
+    drop(state);
+    let ui = open(dir.path());
+    let app = ui.window().global::<App>();
+    let cards = app.get_month();
+    let card = cards.iter().find(|card| card.today).unwrap();
+    assert_eq!((card.total, card.listed), (5, 1));
+}
+
+#[test]
+fn undo_never_hides_the_open_task_behind_the_home_page() {
+    let (_dir, ui) = start_on(Page::Home, &[("a", day(0)), ("b", day(0))]);
+    click(&by_role(&ui, AccessibleRole::Checkbox)[0]);
+    press_with(&ui, Key::Control, '1');
+    click(&row(&ui, "b"));
+    press_with(&ui, Key::Control, 'z');
+    assert!(!checked(&ui, "a"));
+    assert_eq!(view(&ui), View::Day);
+    assert_eq!(field(&ui, "Title"), "b");
 }

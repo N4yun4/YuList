@@ -53,7 +53,7 @@ The text in the `.slint` files is English. Each other language is one `.po` file
    `tests/ui_settings.rs`.
 5. Run the tests. `tests/translations.rs` fails when a string is missing, empty, or has other
    placeholders than the English one.
-6. Look for text that is cut off, at the smallest window size too (720 x 480). The shots in
+6. Look for text that is cut off, at the smallest window size too (760 x 520). The shots in
    `tools/shots.json` take a `language` setting.
 
 A language that does not use Latin script may also need another interface font: see `ui_font` in
