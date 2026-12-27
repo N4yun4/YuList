@@ -55,7 +55,7 @@ component Segment inherits Rectangle {
     in property <string> label;
     in property <bool> chosen;
     callback clicked();
-    border-radius: 4px;
+    border-radius: Theme.radius;
     background: root.chosen ? Theme.accent : touch.has-hover ? Theme.hover : transparent;
     animate background { duration: Theme.motion; }
     accessible-role: radio-button;
@@ -69,6 +69,7 @@ component Segment inherits Rectangle {
         Text {
             text: root.label;
             color: root.chosen ? Theme.on-accent : Theme.text;
+            font-weight: root.chosen ? 600 : 400;
             horizontal-alignment: center;
             vertical-alignment: center;
             accessible-role: none;
@@ -87,9 +88,8 @@ export component Segmented inherits Choice {
     accessible-value: root.options[root.current];
     height: Theme.control-height;
     Rectangle {
-        border-width: 1px;
-        border-color: Theme.line;
-        border-radius: Theme.radius;
+        background: Theme.fill;
+        border-radius: Theme.radius + 2px;
     }
     HorizontalLayout {
         padding: 2px;
@@ -105,7 +105,7 @@ export component Segmented inherits Choice {
         y: -3px;
         width: parent.width + 6px;
         height: parent.height + 6px;
-        border-radius: Theme.radius + 3px;
+        border-radius: Theme.radius + 5px;
     }
 }
 
@@ -114,28 +114,37 @@ component Swatch inherits Rectangle {
     in property <string> label;
     in property <bool> chosen;
     callback clicked();
-    // Whole pixels: anything between them is not drawn round.
-    width: round(24 * Theme.scale) * 1px;
-    height: self.width;
-    border-radius: self.width / 2;
-    background: Theme.accent-of(root.which);
+    width: 42px * Theme.scale;
+    height: 28px * Theme.scale;
+    border-radius: Theme.radius;
+    background: Theme.sample-of(root.which);
     accessible-role: radio-button;
     accessible-label: root.label;
     accessible-checkable: true;
     accessible-checked: root.chosen;
     accessible-action-default => { root.clicked(); }
+    if root.chosen || touch.has-hover: Rectangle {
+        x: -3px;
+        y: -3px;
+        width: parent.width + 6px;
+        height: parent.height + 6px;
+        border-radius: Theme.radius + 3px;
+        border-width: 2px;
+        border-color: root.chosen ? Theme.accent : Theme.fill-over;
+    }
     if root.chosen: Icon {
         commands: Icons.check;
-        tint: Theme.on-accent;
+        tint: Theme.on-sky;
     }
-    TouchArea {
+    touch := TouchArea {
         mouse-cursor: pointer;
         clicked => { root.clicked(); }
     }
     Tooltip { Tip { text: root.label; } }
 }
 
-/// The accent colours. The chosen one has a tick, and its name is read out.
+/// The colours of the app, each as a piece of its sky. The chosen one has a tick, and its name is
+/// read out.
 export component Swatches inherits Choice {
     property <[string]> names: [
         @tr("Blue"), @tr("Green"), @tr("Purple"), @tr("Orange"), @tr("Pink"), @tr("Gray"),
@@ -144,9 +153,9 @@ export component Swatches inherits Choice {
     accessible-value: root.names[root.current];
     height: Theme.control-height;
     HorizontalLayout {
-        padding-top: (root.height - 24px * Theme.scale) / 2;
+        padding-top: (root.height - 28px * Theme.scale) / 2;
         padding-bottom: self.padding-top;
-        spacing: 12px;
+        spacing: 10px;
         for which[i] in [
             AccentColor.blue, AccentColor.green, AccentColor.purple,
             AccentColor.orange, AccentColor.pink, AccentColor.gray,
@@ -158,9 +167,11 @@ export component Swatches inherits Choice {
         }
     }
     if root.has-focus: FocusRing {
-        x: -6px;
-        width: parent.width + 12px;
-        border-radius: self.height / 2;
+        x: -8px;
+        y: -5px;
+        width: parent.width + 16px;
+        height: parent.height + 10px;
+        border-radius: Theme.radius + 7px;
     }
 }
 
@@ -246,8 +257,8 @@ export component Select inherits Pressable {
     callback chosen(index: int);
 
     height: Theme.control-height;
-    border-width: 1px;
-    border-color: Theme.line;
+    border-radius: Theme.radius + 2px;
+    background: self.has-hover ? Theme.fill-over : Theme.fill;
     opens-down: true;
     accessible-role: combobox;
     accessible-value: root.shown;

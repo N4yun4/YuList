@@ -14,7 +14,21 @@ export component DayView inherits Rectangle {
 
     changed shown-day => { if (self.visible) { list.start-over(); } }
 
+    Rectangle {
+        x: 20px;
+        y: 0;
+        width: parent.width - 40px;
+        height: parent.height - 6px;
+        border-radius: Theme.card-radius;
+        border-width: 1px;
+        border-color: Theme.card-line;
+        background: Theme.card;
+    }
     list := TaskList {
+        x: 20px;
+        y: 6px;
+        width: parent.width - 40px;
+        height: parent.height - 18px;
         panel-shown: App.detail-open;
         open(id, by-keyboard) => { root.open(id, by-keyboard); }
     }

@@ -10,7 +10,7 @@ use i_slint_backend_testing::{self as testing, AccessibleRole, ElementHandle};
 use jiff::{Timestamp, ToSpan, ZonedDateTime};
 use slint::platform::{Key, PointerEventButton, WindowEvent};
 use slint::{ComponentHandle, LogicalPosition};
-use yulist::app::bridge::{App, StartProblem, Theme, Ui, View, build};
+use yulist::app::bridge::{AccentColor, App, StartProblem, Theme, Ui, View, build};
 use yulist::app::{AppState, locale};
 use yulist::domain::{Period, Task};
 use yulist::store::{self, Density, FirstDay, Page, Settings, Store, ThemeChoice};
@@ -401,10 +401,7 @@ fn saved_settings_are_applied_at_start() {
     let ui = open(dir.path());
     let theme = ui.window().global::<Theme>();
     assert!(theme.get_dark());
-    assert_eq!(
-        theme.get_accent(),
-        slint::Color::from_rgb_u8(0x8D, 0xBB, 0xF5)
-    );
+    assert_eq!(theme.get_accent_color(), AccentColor::Blue);
     assert_eq!(theme.get_scale(), 1.15);
     assert_eq!(theme.get_row_height(), 32. * 1.15);
     assert_eq!(theme.get_motion(), 0);

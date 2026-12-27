@@ -13,6 +13,10 @@ account and never connects to the internet. Your tasks stay in a file on your co
 | **Day, dark theme** | **Settings** |
 | ![The day view in the dark theme](docs/images/day-en.png) | ![The appearance settings](docs/images/settings-en.png) |
 
+Six colours, each for the whole window, in a light and a dark theme:
+
+![The home page in all six colours](docs/images/colours.png)
+
 ## What it does
 
 - **Home.** The time, the next tasks of today, and how far the day, the week and the month are.
@@ -22,8 +26,8 @@ account and never connects to the internet. Your tasks stay in a file on your co
   important, delete and reorder them, give them a note, or move them to another date.
 - **Undo.** The last change can be taken back with `Ctrl+Z`. A deleted task also shows an "Undo"
   button for 6 seconds.
-- **Settings.** Theme, accent colour, text size, list density, animations, first day of the week,
-  the hour a new day starts, open when Windows starts, keep on top, and how done tasks are shown.
+- **Settings.** Theme, one of six colours for the whole window, text size, list density, animations,
+  first day of the week, the hour a new day starts, open when Windows starts, keep on top, and how done tasks are shown.
 - **Backups.** One a day (the last 7 are kept) and one before all tasks are replaced or deleted.
   Each can be restored from the settings. If the task file is damaged or missing, the app offers
   the latest backup. A damaged file is never deleted.

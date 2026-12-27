@@ -133,7 +133,7 @@ Tugas bulan bisa **diturunkan** ke minggu atau hari dengan drag atau menu. Tugas
 | | Buka saat Windows menyala | Mati |
 | | Selalu di atas jendela lain | Mati |
 | Tampilan | Tema: ikut Windows, terang, gelap | Ikut Windows |
-| | Warna aksen: biru, hijau, ungu, oranye, merah muda, abu | Biru |
+| | Warna seluruh jendela: biru, hijau, ungu, oranye, merah muda, abu | Biru |
 | | Ukuran teks: kecil, normal, besar | Normal |
 | | Kerapatan daftar: nyaman, rapat | Nyaman |
 | | Animasi: ikut Windows, nyala, mati | Ikut Windows |
@@ -244,7 +244,7 @@ Pada tampilan Bulan, judul tugas tampil di dalam sel jika lebarnya cukup. Pada j
 │          │                                                │
 │  Umum    │  Tema              [Windows] Terang  Gelap     │
 │ ▌Tampilan│  ────────────────────────────────────────────  │
-│  Tugas   │  Warna aksen       (●) ○  ○  ○  ○  ○           │
+│  Tugas   │  Warna             [✓] ▇  ▇  ▇  ▇  ▇           │
 │  Data    │  ────────────────────────────────────────────  │
 │  Pintasan│  Ukuran teks        Kecil  [Normal]  Besar     │
 │  Tentang │  ────────────────────────────────────────────  │
@@ -256,25 +256,25 @@ Pada tampilan Bulan, judul tugas tampil di dalam sel jika lebarnya cukup. Pada j
 
 ### Gaya visual
 
-Jendela adalah satu lembar kaca berwarna. Halaman, kartu, dan tombol ada di atasnya dengan putih tembus pandang. Nilai lengkapnya ada di `ui/theme.slint`.
+Jendela adalah satu lembar kaca berwarna. Halaman, kartu, dan tombol ada di atasnya dengan putih tembus pandang. Warna yang dipilih pengguna mengubah seluruh jendela: kaca, halaman, langit Beranda, garis, teks, dan tombol. Setiap warna memakai tingkat terang yang sama (OKLCH), jadi teks sama mudahnya dibaca di semua warna. Rumusnya ada di `ui/theme.slint`, dan sebuah uji di `tests/ui_settings.rs` memeriksa kontras keenam warna di kedua tema.
 
 | Token | Terang | Gelap |
 |---|---|---|
-| Kaca, bagian atas | `#A9CFFB` | `#1C3663` |
-| Kartu | putih 66% | putih 5,5% |
-| Menu dan pesan | `#FFFFFF` | `#1A2233` |
-| Teks utama | `#15202E` | `#E9EEF7` |
-| Teks sekunder | `#46556A` | `#A3B0C4` |
+| Kartu | putih 66% | putih 6% |
+| Kartu hari ini | warna pilihan, pucat, dengan garis tepi | warna pilihan 16%, dengan garis tepi |
+| Menu dan pesan (contoh: biru) | `#FFFFFF` | `#14263D` |
+| Teks utama (contoh: biru) | `#142030` | `#E9EFF7` |
+| Teks sekunder (contoh: biru) | `#405169` | `#A1B1C6` |
 | Belum selesai dan peringatan | `#7F5200` | `#E0B05A` |
 
-| Aksen | Terang | Gelap |
-|---|---|---|
-| Biru | `#1B57B8` | `#8DBBF5` |
-| Hijau | `#25614F` | `#74C6AE` |
-| Ungu | `#62439C` | `#BBA5EC` |
-| Oranye | `#8C4310` | `#EBA673` |
-| Merah muda | `#98325A` | `#EF9CB8` |
-| Abu | `#3F4650` | `#C8CED7` |
+| Warna | Tombol, terang | Tombol, gelap | Kaca atas, terang | Kaca atas, gelap |
+|---|---|---|---|---|
+| Biru | `#0452B4` | `#89BDFF` | `#A1C9FF` | `#193B73` |
+| Hijau | `#006D4D` | `#87CCAD` | `#9BD6C0` | `#004A39` |
+| Ungu | `#633AAA` | `#C6AAFA` | `#CCBBFF` | `#412F6E` |
+| Oranye | `#8F3C00` | `#E8AC7C` | `#EFBB96` | `#5F2E05` |
+| Merah muda | `#981E60` | `#F59CBA` | `#F8AECC` | `#632145` |
+| Abu | `#515964` | `#B5BBC3` | `#C2C8CF` | `#393E44` |
 
 - **Huruf:** Segoe UI. Jepang, Korea, dan Mandarin memakai huruf bawaan Windows masing-masing. Judul 22 px, isi 14 px, keterangan 12 px.
 - **Jarak:** kelipatan 4 px. Tinggi baris tugas 40 px, di dalam kartu 30 px. Sudut kartu dan halaman 12 px, tombol membulat penuh.

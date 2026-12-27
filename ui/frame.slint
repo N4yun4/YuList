@@ -1,4 +1,4 @@
-import { App, Cell, Figure, TitleIssue, View } from "app.slint";
+import { App, Cell, TitleIssue, View } from "app.slint";
 import { FocusRing, Icon, IconButton, Icons, LineField, Pressable, Tip } from "components.slint";
 import { Prefs, Setting } from "prefs.slint";
 import { Theme } from "theme.slint";
@@ -92,17 +92,25 @@ export component Notch inherits Rectangle {
         width: root.width - 2 * self.x;
         height: root.body - 5px;
         border-radius: 12px;
-        background: field.has-focus ? Theme.card-over : Theme.card;
+        background: field.has-focus ? Theme.field-focus : Theme.field;
         animate background { duration: Theme.motion; }
         HorizontalLayout {
-            padding-left: 12px;
+            padding-left: 9px;
             padding-right: 12px;
-            spacing: 10px;
+            spacing: 9px;
             VerticalLayout {
                 alignment: center;
-                Icon {
-                    commands: Icons.plus;
-                    tint: field.has-focus ? Theme.accent : Theme.muted;
+                Rectangle {
+                    width: 22px * Theme.scale;
+                    height: self.width;
+                    border-radius: self.width / 2;
+                    background: Theme.accent;
+                    Icon {
+                        width: 14px * Theme.scale;
+                        height: self.width;
+                        commands: Icons.plus;
+                        tint: Theme.on-accent;
+                    }
                 }
             }
             field := LineField {
@@ -151,22 +159,6 @@ export component Notch inherits Rectangle {
     }
 }
 
-/// How much is done, as a bar.
-export component Meter inherits Rectangle {
-    in property <Figure> figure;
-    width: 28px;
-    height: 3px;
-    border-radius: 1.5px;
-    background: Theme.fill-over;
-    Rectangle {
-        x: 0;
-        width: root.figure.total == 0 ? 0px : root.width * root.figure.done / root.figure.total;
-        border-radius: 1.5px;
-        background: Theme.accent;
-        animate width { duration: Theme.motion; easing: ease-out; }
-    }
-}
-
 component PageTab inherits Pressable {
     in property <View> view;
     property <bool> active: App.view == root.view;
@@ -181,7 +173,7 @@ component PageTab inherits Pressable {
         width: parent.width - 6px;
         height: 100%;
         text: root.label;
-        color: Theme.text;
+        color: root.active ? Theme.active : Theme.text;
         font-size: Theme.small-size;
         font-weight: root.active ? 600 : 400;
         horizontal-alignment: center;
@@ -314,11 +306,11 @@ export component Sidebar inherits Rectangle {
                 spacing: 8px;
                 VerticalLayout {
                     alignment: center;
-                    Icon { commands: Icons.home; tint: Theme.text; }
+                    Icon { commands: Icons.home; tint: home.active ? Theme.active : Theme.text; }
                 }
                 Text {
                     text: home.label;
-                    color: Theme.text;
+                    color: home.active ? Theme.active : Theme.text;
                     font-weight: home.active ? 600 : 400;
                     vertical-alignment: center;
                     accessible-role: none;

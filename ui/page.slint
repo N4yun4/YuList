@@ -1,5 +1,5 @@
 import { App, View } from "app.slint";
-import { TextButton } from "components.slint";
+import { Meter, TextButton } from "components.slint";
 import { DayView } from "day.slint";
 import { DetailPanel } from "detail.slint";
 import { Notch } from "frame.slint";
@@ -101,11 +101,23 @@ export component PageView inherits Rectangle {
                 accessible-live-region: polite;
             }
             // Weeks and months count their targets where those are.
-            if root.on-day: Text {
-                // The line keeps its height on an empty day.
-                text: App.total-count == 0 ? " " : @tr("{0} of {1} done", App.done-count, App.total-count);
-                color: Theme.muted;
-                font-size: Theme.small-size;
+            if root.on-day: HorizontalLayout {
+                alignment: start;
+                spacing: 10px;
+                Text {
+                    // The line keeps its height on an empty day.
+                    text: App.total-count == 0 ? " " : @tr("{0} of {1} done", App.done-count, App.total-count);
+                    color: Theme.muted;
+                    font-size: Theme.small-size;
+                }
+                if App.total-count > 0: VerticalLayout {
+                    alignment: center;
+                    Meter {
+                        width: 120px * Theme.scale;
+                        done: App.done-count;
+                        total: App.total-count;
+                    }
+                }
             }
         }
         VerticalLayout {

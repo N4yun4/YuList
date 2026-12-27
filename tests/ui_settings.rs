@@ -14,7 +14,7 @@ use jiff::{Timestamp, ToSpan, ZonedDateTime};
 use slint::ComponentHandle;
 use slint::platform::{Key, WindowEvent};
 use tempfile::TempDir;
-use yulist::app::bridge::{App, Prefs, Setting, Theme, Ui, View, build, build_with};
+use yulist::app::bridge::{AccentColor, App, Prefs, Setting, Theme, Ui, View, build, build_with};
 use yulist::app::{AppState, locale};
 use yulist::domain::Task;
 use yulist::platform::autostart;
@@ -169,7 +169,7 @@ fn every_setting_is_saved_and_restored() {
     show_section(&ui, "Appearance");
     let shown_as = |label| value(&ui, label);
     assert_eq!(shown_as("Theme"), "Dark");
-    assert_eq!(shown_as("Accent colour"), "Purple");
+    assert_eq!(shown_as("Colour"), "Purple");
     assert_eq!(shown_as("Text size"), "Large");
     assert_eq!(shown_as("List density"), "Compact");
     assert_eq!(shown_as("Animations"), "Off");
@@ -206,16 +206,15 @@ fn theme_accent_and_size_apply_live() {
     click(&one(&ui, "Dark"));
     assert!(theme.get_dark());
     click(&one(&ui, "Blue"));
-    assert_eq!(
-        theme.get_accent(),
-        slint::Color::from_rgb_u8(0x8D, 0xBB, 0xF5)
-    );
-    assert_eq!(value(&ui, "Accent colour"), "Blue");
+    assert_eq!(theme.get_accent_color(), AccentColor::Blue);
+    assert_eq!(value(&ui, "Colour"), "Blue");
+    let (accent, glass, page) = (theme.get_accent(), theme.get_glass(), theme.get_page());
     click(&one(&ui, "Green"));
-    assert_eq!(
-        theme.get_accent(),
-        slint::Color::from_rgb_u8(0x74, 0xC6, 0xAE)
-    );
+    assert_eq!(theme.get_accent_color(), AccentColor::Green);
+    // Not only the buttons: the whole window takes the colour.
+    assert_ne!(theme.get_accent(), accent);
+    assert_ne!(theme.get_glass(), glass);
+    assert_ne!(theme.get_page(), page);
     click(&one(&ui, "Large"));
     assert_eq!(theme.get_scale(), 1.15);
     click(&one(&ui, "Compact"));
@@ -628,7 +627,7 @@ fn settings_reachable_by_keyboard() {
     walk(&ui, 1, 0);
     for (label, first, second) in [
         ("Theme", "Light", "Dark"),
-        ("Accent colour", "Blue", "Green"),
+        ("Colour", "Blue", "Green"),
         ("Text size", "Normal", "Large"),
         ("List density", "Comfortable", "Compact"),
         ("Animations", "Windows", "On"),
@@ -985,4 +984,135 @@ fn a_new_file_knows_that_the_app_starts_with_windows() {
     drop(ui);
     let ui = build_with(dir.path(), Some(&run.0)).unwrap();
     assert!(!ui.window().global::<Prefs>().get_now().autostart);
+}
+
+/// Colours from 0 to 1, without their alpha.
+type Rgb = [f32; 3];
+
+fn over(top: slint::Color, below: Rgb) -> Rgb {
+    let top = top.to_argb_f32();
+    let mix = |new: f32, old: f32| new * top.alpha + old * (1.0 - top.alpha);
+    [
+        mix(top.red, below[0]),
+        mix(top.green, below[1]),
+        mix(top.blue, below[2]),
+    ]
+}
+
+fn stops(brush: &slint::Brush) -> Vec<Rgb> {
+    let slint::Brush::LinearGradient(gradient) = brush else {
+        panic!("not a gradient: {brush:?}");
+    };
+    gradient
+        .stops()
+        .map(|stop| over(stop.color, [0.0; 3]))
+        .collect()
+}
+
+/// The contrast of WCAG 2.
+fn contrast(text: slint::Color, below: Rgb) -> f32 {
+    let light = |colour: Rgb| {
+        let linear = colour.map(|part| match part {
+            part if part <= 0.040_45 => part / 12.92,
+            part => ((part + 0.055) / 1.055).powf(2.4),
+        });
+        0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+    };
+    let (one, other) = (light(over(text, below)), light(below));
+    (one.max(other) + 0.05) / (one.min(other) + 0.05)
+}
+
+#[test]
+fn every_colour_fills_the_window_and_stays_readable() {
+    let (_dir, ui) = start(&[]);
+    let theme = ui.window().global::<Theme>();
+    let mut problems = Vec::new();
+    for dark in [false, true] {
+        theme.set_dark(dark);
+        let mut seen = Vec::new();
+        for accent in [
+            AccentColor::Blue,
+            AccentColor::Green,
+            AccentColor::Purple,
+            AccentColor::Orange,
+            AccentColor::Pink,
+            AccentColor::Gray,
+        ] {
+            theme.set_accent_color(accent);
+            let look = (
+                theme.get_glass_top(),
+                stops(&theme.get_page()),
+                stops(&theme.get_sky()),
+            );
+            assert!(
+                !seen.contains(&look),
+                "{accent:?} looks like another colour"
+            );
+            seen.push(look);
+
+            let mut check = |what: &str, text: slint::Color, below: &[Rgb], least: f32| {
+                let worst = below
+                    .iter()
+                    .map(|&b| contrast(text, b))
+                    .fold(f32::MAX, f32::min);
+                if worst < least {
+                    problems.push(format!("{accent:?}, dark {dark}: {what} {worst:.2}"));
+                }
+            };
+            let page = stops(&theme.get_page());
+            let glass = stops(&theme.get_glass());
+            let sky = stops(&theme.get_sky());
+            let on = |colour: slint::Color, below: &[Rgb]| -> Vec<Rgb> {
+                below.iter().map(|&b| over(colour, b)).collect()
+            };
+            let cards = on(theme.get_card(), &page);
+            let today = on(theme.get_today(), &page);
+            let floating = [over(theme.get_bg(), [0.0; 3])];
+            for (name, below) in [
+                ("page", page.clone()),
+                ("card", cards.clone()),
+                ("row under the pointer", on(theme.get_fill(), &cards)),
+                ("today", today.clone()),
+                ("glass", glass.clone()),
+                ("notch", on(theme.get_field(), &glass[..1])),
+                ("menu", floating.to_vec()),
+                ("next tasks", on(theme.get_sky_card(), &sky[..3])),
+                ("capsule", on(theme.get_fill(), &sky[sky.len() - 1..])),
+            ] {
+                check(&format!("text on {name}"), theme.get_text(), &below, 7.0);
+                check(
+                    &format!("quiet text on {name}"),
+                    theme.get_muted(),
+                    &below,
+                    4.5,
+                );
+            }
+            check("accent on page", theme.get_accent(), &page, 4.5);
+            check("accent on today", theme.get_accent(), &today, 4.5);
+            check(
+                "text on accent",
+                theme.get_on_accent(),
+                &[over(theme.get_accent(), [0.0; 3])],
+                4.5,
+            );
+            check(
+                "open page",
+                theme.get_active(),
+                &on(theme.get_card_over(), &on(theme.get_fill(), &glass[..1])),
+                4.5,
+            );
+            check("warning", theme.get_warning(), &[page, cards].concat(), 4.5);
+            check(
+                "name and date on the sky",
+                theme.get_on_sky(),
+                &sky[..2],
+                4.5,
+            );
+        }
+    }
+    assert!(
+        problems.is_empty(),
+        "too hard to read:\n{}",
+        problems.join("\n")
+    );
 }

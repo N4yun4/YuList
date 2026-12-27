@@ -1,6 +1,5 @@
 import { App, Figure, TaskRow, View } from "app.slint";
-import { Check, Icon, Icons, ImportantDot, Pressable } from "components.slint";
-import { Meter } from "frame.slint";
+import { Check, Icon, Icons, ImportantDot, Meter, Pressable } from "components.slint";
 import { Theme } from "theme.slint";
 
 component Letter inherits Path {
@@ -86,18 +85,18 @@ component Capsule inherits Pressable {
     in property <string> icon;
     in property <Figure> figure;
     in property <bool> with-meter;
-    height: 34px * Theme.scale;
+    height: 38px * Theme.scale;
     border-radius: self.height / 2;
     background: self.has-hover ? Theme.fill-over : Theme.fill;
     accessible-description: root.figure.total == 0 ? @tr("No tasks")
         : @tr("{0} of {1} done", root.figure.done, root.figure.total);
     HorizontalLayout {
-        padding-left: 12px;
-        padding-right: 14px;
+        padding-left: 14px;
+        padding-right: 16px;
         spacing: 8px;
         VerticalLayout {
             alignment: center;
-            Icon { commands: root.icon; }
+            Icon { commands: root.icon; tint: Theme.accent; }
         }
         Text {
             text: root.label;
@@ -116,7 +115,11 @@ component Capsule inherits Pressable {
         }
         if root.with-meter: VerticalLayout {
             alignment: center;
-            Meter { figure: root.figure; }
+            Meter {
+                width: 40px;
+                done: root.figure.done;
+                total: root.figure.total;
+            }
         }
     }
 }
@@ -125,7 +128,7 @@ component Capsule inherits Pressable {
 export component HomeView inherits Rectangle {
     callback open(id: string);
     property <bool> roomy: self.height >= 400px * Theme.scale;
-    property <bool> with-meters: self.width >= 560px * Theme.scale;
+    property <bool> with-meters: self.width >= 620px * Theme.scale;
 
     head := VerticalLayout {
         y: root.height * (App.next.length > 0 && root.roomy ? 0.2 : 0.33);
@@ -160,8 +163,7 @@ export component HomeView inherits Rectangle {
         width: min(420px * Theme.scale, parent.width - 48px);
         height: rows.preferred-height;
         border-radius: 14px;
-        // Denser than other cards: the sky behind it is dark in one theme and bright in the other.
-        background: Theme.dark ? #131C30.with-alpha(0.82) : #FFFFFF.with-alpha(0.88);
+        background: Theme.sky-card;
         drop-shadow-blur: 24px;
         drop-shadow-offset-y: 8px;
         drop-shadow-color: Theme.shadow;

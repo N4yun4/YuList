@@ -21,7 +21,11 @@ section of a version as its release notes.
 
 - A new look: a window of tinted glass without the frame of Windows, rounded pages and cards, and a
   field for new tasks at the top of every page. The sidebar shows the days of the week.
-- Blue is the first accent colour. If you have used YuList before, it keeps the colour you have.
+- The colour you choose is that of the whole window now: the glass, the pages, the sky of the home
+  page and the text, not only the buttons. Blue is the first one. If you have used YuList before, it
+  keeps the colour you have.
+- Bars show how much is done on the day, week and month pages. Today stands out in the week and in
+  the month.
 - The smallest window is 760 x 520 now.
 
 ### Fixed

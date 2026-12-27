@@ -31,14 +31,14 @@ component TaskLine inherits Rectangle {
     accessible-action-default => { root.open(); }
 
     if root.hovered || root.focused: Icon {
-        x: 12px;
+        x: 7px;
         commands: Icons.grip;
     }
     line := Rectangle {
-        x: 32px;
-        width: parent.width - 64px;
+        x: 26px;
+        width: parent.width - 44px;
         border-radius: Theme.radius;
-        background: root.current || root.dragged ? Theme.card-over : root.hovered ? Theme.fill : transparent;
+        background: root.current || root.dragged || root.hovered ? Theme.fill : transparent;
         animate background { duration: Theme.motion; }
         touch := TouchArea {
             clicked => { root.open(); }
@@ -217,7 +217,7 @@ export component TaskList inherits FocusScope {
             return accept;
         }
         if (event.text == Key.Menu || (event.text == Key.F10 && event.modifiers.shift)) {
-            root.show-menu(App.current, root.width - 32px, Theme.row-height, true);
+            root.show-menu(App.current, root.width - 18px, Theme.row-height, true);
             return accept;
         }
         reject
@@ -242,7 +242,7 @@ export component TaskList inherits FocusScope {
             }
         }
         bar := ScrollBar {
-            x: parent.width - 18px;
+            x: parent.width - 15px;
             y: 0;
             height: 100%;
             content-y <=> list.content-y;
@@ -258,7 +258,7 @@ export component TaskList inherits FocusScope {
             property <int> drag-from;
             /// The gap between two rows that the task would go to.
             property <int> gap: clamp(round((self.mouse-y - list.content-y) / Theme.row-height), 0, App.tasks.length);
-            x: 8px;
+            x: 2px;
             y: 0;
             width: 24px;
             height: 100%;

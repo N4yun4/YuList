@@ -1,5 +1,15 @@
 export enum AccentColor { blue, green, purple, orange, pink, gray }
 
+/// What makes one colour of the app differ from another. All of them share the same lightness steps,
+/// so text stays as easy to read in each.
+struct Hue {
+    /// Angles on the colour wheel of OKLCH: of the colour itself, and of the deep end of its sky.
+    main: float,
+    deep: float,
+    /// How much colour there is. Not every hue has as much of it as blue.
+    strength: float,
+}
+
 /// Every colour and size of the app. Values come from docs/02-PRD.md, section 5.
 export global Theme {
     in property <bool> dark;
@@ -8,46 +18,62 @@ export global Theme {
     in property <bool> compact;
     in property <bool> animated: true;
 
+    // The chosen colour is that of the whole window, not only of its buttons.
+    property <Hue> hue: hue-of(accent-color);
+
     // The window is one sheet of tinted glass; the page is let into it.
-    out property <color> glass-top: dark ? #1C3663 : #A9CFFB;
+    out property <color> glass-top: dark ? tone(0.36, 0.105, 0.5) : tone(0.83, 0.095, 0.3);
     out property <brush> glass: dark
-        ? @linear-gradient(180deg, #1C3663 0%, #1A2745 45%, #191F2C 100%)
-        : @linear-gradient(180deg, #A9CFFB 0%, #CBE1FC 45%, #EDF4FD 100%);
+        ? @linear-gradient(180deg, glass-top 0%, tone(0.29, 0.07, 0) 45%, tone(0.235, 0.04, 0) 100%)
+        : @linear-gradient(180deg, glass-top 0%, tone(0.885, 0.062, 0) 45%, tone(0.94, 0.032, 0) 100%);
     out property <brush> page: dark
-        ? @linear-gradient(180deg, #12203F 0%, #141B2C 55%, #14171E 100%)
-        : @linear-gradient(180deg, #DCEBFE 0%, #EDF4FE 45%, #F8FAFD 100%);
+        ? @linear-gradient(180deg, tone(0.255, 0.075, 0.5) 0%, tone(0.225, 0.05, 0) 55%, tone(0.195, 0.03, 0) 100%)
+        : @linear-gradient(180deg, tone(0.925, 0.042, 0) 0%, tone(0.955, 0.026, 0) 45%, tone(0.975, 0.014, 0) 100%);
     /// The home page: a clear sky that ends in paper.
     out property <brush> sky: dark
-        ? @linear-gradient(180deg, #050B1F 0%, #0C1C45 38%, #1B3565 60%, #1A2438 78%, #14171E 92%)
-        : @linear-gradient(180deg, #0F4BC4 0%, #2468D8 36%, #3F7FE0 50%, #8FBDF5 66%, #DCEAFC 80%, #F8FAFD 92%);
+        ? @linear-gradient(180deg, tone(0.16, 0.06, 1) 0%, tone(0.27, 0.115, 1) 38%, tone(0.4, 0.135, 0.5) 60%,
+            tone(0.3, 0.08, 0) 78%, tone(0.195, 0.03, 0) 92%)
+        : @linear-gradient(180deg, tone(0.43, 0.19, 1) 0%, tone(0.5, 0.19, 0.6) 36%, tone(0.58, 0.17, 0.2) 50%,
+            tone(0.78, 0.105, 0) 66%, tone(0.91, 0.05, 0) 80%, tone(0.975, 0.014, 0) 92%);
     /// On the sky, in both themes.
     out property <color> on-sky: #FFFFFF;
+    /// A card on the sky. Denser than other cards: what is behind it is dark in one theme and bright
+    /// in the other.
+    out property <color> sky-card: dark ? tone(0.23, 0.05, 0).with-alpha(0.82) : #FFFFFF.with-alpha(0.88);
 
     /// Lies on the page, and lets some of it through.
-    out property <color> card: dark ? #FFFFFF.with-alpha(0.055) : #FFFFFF.with-alpha(0.66);
+    out property <color> card: dark ? #FFFFFF.with-alpha(0.06) : #FFFFFF.with-alpha(0.66);
     out property <color> card-line: dark ? #FFFFFF.with-alpha(0.07) : #FFFFFF.with-alpha(0.9);
     /// The card the pointer or a dragged task is over.
     out property <color> card-over: dark ? #FFFFFF.with-alpha(0.12) : #FFFFFF;
-    /// A filled shape on glass or on the page, without a colour of its own.
-    out property <color> fill: text.with-alpha(dark ? 0.08 : 0.06);
-    out property <color> fill-over: text.with-alpha(dark ? 0.16 : 0.12);
+    /// The field for new tasks, which lies on the glass: lighter than it, or sunk into it in the dark.
+    out property <color> field: dark ? #000000.with-alpha(0.2) : #FFFFFF.with-alpha(0.66);
+    out property <color> field-focus: dark ? #000000.with-alpha(0.34) : #FFFFFF;
+    /// The card of today.
+    out property <color> today: dark ? accent.with-alpha(0.16) : tone(0.9, 0.055, 0);
+    out property <color> today-line: accent.with-alpha(dark ? 0.45 : 0.35);
+    /// A filled shape on glass or on the page.
+    out property <color> fill: accent.with-alpha(dark ? 0.12 : 0.09);
+    out property <color> fill-over: accent.with-alpha(dark ? 0.24 : 0.18);
 
     /// Opaque, for what floats above everything.
-    out property <color> bg: dark ? #1A2233 : #FFFFFF;
-    out property <color> surface: dark ? #232D42 : #EEF4FC;
-    out property <color> line: dark ? #33405A : #D2DEEC;
-    out property <color> text: dark ? #E9EEF7 : #15202E;
-    out property <color> muted: dark ? #A3B0C4 : #46556A;
+    out property <color> bg: dark ? tone(0.265, 0.05, 0) : #FFFFFF;
+    out property <color> surface: dark ? tone(0.31, 0.055, 0) : tone(0.95, 0.022, 0);
+    out property <color> line: dark ? tone(0.38, 0.06, 0) : tone(0.87, 0.04, 0);
+    out property <color> text: dark ? tone(0.95, 0.012, 0) : tone(0.24, 0.035, 0);
+    out property <color> muted: dark ? tone(0.755, 0.035, 0) : tone(0.43, 0.045, 0);
     /// For what needs attention. There is no red in this app.
     out property <color> warning: dark ? #E0B05A : #7F5200;
     out property <color> accent: accent-of(accent-color);
-    out property <color> on-accent: dark ? #101725 : #FFFFFF;
+    out property <color> on-accent: dark ? tone(0.2, 0.04, 0) : #FFFFFF;
+    /// The name of the page that is open, on the glass.
+    out property <color> active: dark ? text : accent;
     /// Behind something the pointer is on.
     out property <color> hover: fill;
 
     /// Over the app while it waits for an answer.
-    out property <color> scrim: dark ? #0B101C.with-alpha(0.7) : #15202E.with-alpha(0.35);
-    out property <color> shadow: dark ? #000000.with-alpha(0.45) : #1B3A66.with-alpha(0.22);
+    out property <color> scrim: dark ? tone(0.14, 0.03, 0).with-alpha(0.7) : tone(0.24, 0.035, 0).with-alpha(0.35);
+    out property <color> shadow: dark ? #000000.with-alpha(0.45) : tone(0.35, 0.09, 0).with-alpha(0.22);
 
     out property <length> title-size: 22px * scale;
     out property <length> heading-size: 16px * scale;
@@ -62,12 +88,27 @@ export global Theme {
     out property <length> card-radius: 12px;
     out property <duration> motion: animated ? 140ms : 0ms;
 
+    pure function hue-of(which: AccentColor) -> Hue {
+        if (which == AccentColor.green) { return { main: 165, deep: 180, strength: 0.72 }; }
+        if (which == AccentColor.purple) { return { main: 300, deep: 287, strength: 1 }; }
+        if (which == AccentColor.orange) { return { main: 60, deep: 48, strength: 0.82 }; }
+        if (which == AccentColor.pink) { return { main: 358, deep: 342, strength: 0.98 }; }
+        if (which == AccentColor.gray) { return { main: 255, deep: 255, strength: 0.12 }; }
+        return { main: 256, deep: 264, strength: 1 };
+    }
+    /// A step of a colour: `lean` is how far it goes to the deep end of its hue.
+    pure function tone-of(hue: Hue, lightness: float, chroma: float, lean: float) -> color {
+        oklch(lightness, chroma * hue.strength, hue.main + (hue.deep - hue.main) * lean)
+    }
+    pure function tone(lightness: float, chroma: float, lean: float) -> color {
+        tone-of(hue, lightness, chroma, lean)
+    }
     pure public function accent-of(which: AccentColor) -> color {
-        if (which == AccentColor.green) { return dark ? #74C6AE : #25614F; }
-        if (which == AccentColor.purple) { return dark ? #BBA5EC : #62439C; }
-        if (which == AccentColor.orange) { return dark ? #EBA673 : #8C4310; }
-        if (which == AccentColor.pink) { return dark ? #EF9CB8 : #98325A; }
-        if (which == AccentColor.gray) { return dark ? #C8CED7 : #3F4650; }
-        return dark ? #8DBBF5 : #1B57B8;
+        dark ? tone-of(hue-of(which), 0.79, 0.115, 0) : tone-of(hue-of(which), 0.46, 0.17, 0.3)
+    }
+    /// A small piece of the sky a colour brings, from its deep end to its bright one.
+    pure public function sample-of(which: AccentColor) -> brush {
+        @linear-gradient(160deg, tone-of(hue-of(which), 0.42, 0.18, 1) 0%, tone-of(hue-of(which), 0.56, 0.17, 0.3) 50%,
+            tone-of(hue-of(which), 0.82, 0.1, 0) 100%)
     }
 }

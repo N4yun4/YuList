@@ -218,8 +218,8 @@ msgstr "Terang"
 msgid "Dark"
 msgstr "Gelap"
 
-msgid "Accent colour"
-msgstr "Warna aksen"
+msgid "Colour"
+msgstr "Warna"
 
 msgid "Green"
 msgstr "Hijau"

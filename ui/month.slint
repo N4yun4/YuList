@@ -1,6 +1,6 @@
 import { App, Cell, TaskRow } from "app.slint";
 import { Drag, SlimList, TaskKeys } from "board.slint";
-import { FocusRing } from "components.slint";
+import { FocusRing, Meter } from "components.slint";
 import { Theme } from "theme.slint";
 
 component MonthDay inherits Rectangle {
@@ -18,9 +18,9 @@ component MonthDay inherits Rectangle {
 
     border-radius: 9px;
     background: root.target ? Theme.card-over : touch.has-hover ? Theme.card-over
-        : root.day.in-month ? Theme.card : transparent;
-    border-width: root.target ? 2px : 0px;
-    border-color: Theme.accent;
+        : root.day.today ? Theme.today : root.day.in-month ? Theme.card : transparent;
+    border-width: root.target ? 2px : root.day.today ? 1px : 0px;
+    border-color: root.target ? Theme.accent : Theme.today-line;
     clip: true;
     accessible-role: button;
     accessible-label: root.day.label;
@@ -230,9 +230,17 @@ export component MonthView inherits Rectangle {
                 vertical-alignment: center;
             }
         }
+        if App.total-count > 0: Meter {
+            x: 14px;
+            y: 7px + 28px * Theme.scale;
+            width: parent.width - 28px;
+            height: 3px;
+            done: App.done-count;
+            total: App.total-count;
+        }
         list := SlimList {
             x: 6px;
-            y: 8px + 28px * Theme.scale;
+            y: 15px + 28px * Theme.scale;
             width: parent.width - 12px;
             height: max(0px, parent.height - self.y - 6px);
             tasks: App.tasks;

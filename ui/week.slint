@@ -1,6 +1,6 @@
 import { App, Cell, View } from "app.slint";
 import { Drag, SlimList, TaskKeys } from "board.slint";
-import { FocusRing, IconButton, Icons, Pressable } from "components.slint";
+import { IconButton, Icons, Meter, Pressable } from "components.slint";
 import { Theme } from "theme.slint";
 
 component WeekCard inherits Rectangle {
@@ -21,9 +21,10 @@ component WeekCard inherits Rectangle {
     property <bool> target: Drag.over(self.absolute-position, self.width, self.height);
 
     border-radius: Theme.card-radius;
-    background: root.target ? Theme.card-over : Theme.card;
+    background: root.target ? Theme.card-over : root.cell.today ? Theme.today : Theme.card;
     border-width: root.target || (root.chosen && root.keyboard) ? 2px : 1px;
-    border-color: root.target || (root.chosen && root.keyboard) ? Theme.accent : Theme.card-line;
+    border-color: root.target || (root.chosen && root.keyboard) ? Theme.accent
+        : root.cell.today ? Theme.today-line : Theme.card-line;
     accessible-role: groupbox;
     accessible-label: root.whole ? root.name : root.cell.label;
 
@@ -81,9 +82,17 @@ component WeekCard inherits Rectangle {
             clicked => { root.add(); }
         }
     }
+    if root.cell.total > 0: Meter {
+        x: 14px;
+        y: head.y + head.height + 1px;
+        width: parent.width - 28px;
+        height: 3px;
+        done: root.cell.done;
+        total: root.cell.total;
+    }
     list := SlimList {
         x: 6px;
-        y: head.y + head.height + 2px;
+        y: head.y + head.height + 9px;
         width: parent.width - 12px;
         height: max(0px, parent.height - self.y - 6px);
         tasks: root.cell.tasks;
@@ -139,7 +148,7 @@ export component WeekView inherits Rectangle {
         tasks: App.week[App.cell].tasks;
         row-place: {
             x: grid.x + root.left(App.cell) + 6px,
-            y: grid.y + root.top(App.cell) + 36px * Theme.scale + max(0, App.current) * Theme.slim-height,
+            y: grid.y + root.top(App.cell) + 15px + 28px * Theme.scale + max(0, App.current) * Theme.slim-height,
         };
         open(id) => { root.open(id, true); }
         side(by) => {

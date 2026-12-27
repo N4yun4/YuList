@@ -14,6 +14,10 @@ disimpan dalam berkas di komputermu sendiri.
 | **Hari, tema gelap** | **Setelan** |
 | ![Tampilan Hari dengan tema gelap](docs/images/day-id.png) | ![Setelan tampilan](docs/images/settings-id.png) |
 
+Enam warna, masing-masing untuk seluruh jendela, dengan tema terang dan gelap:
+
+![Beranda dalam enam warna](docs/images/colours.png)
+
 ## Yang bisa dilakukan
 
 - **Beranda.** Jam, tugas berikutnya hari ini, dan kemajuan hari, minggu, dan bulan.
@@ -24,7 +28,7 @@ disimpan dalam berkas di komputermu sendiri.
   dipindah ke tanggal lain.
 - **Urungkan.** Perubahan terakhir bisa dibatalkan dengan `Ctrl+Z`. Setelah menghapus tugas,
   tombol "Urungkan" juga muncul selama 6 detik.
-- **Setelan.** Tema, warna aksen, ukuran teks, kerapatan daftar, animasi, hari pertama pekan, jam
+- **Setelan.** Tema, enam pilihan warna untuk seluruh jendela, ukuran teks, kerapatan daftar, animasi, hari pertama pekan, jam
   mulainya hari baru, buka saat Windows menyala, selalu di atas jendela lain, dan cara
   menampilkan tugas yang sudah selesai.
 - **Cadangan.** Dibuat sekali sehari (7 yang terakhir disimpan) dan sebelum semua tugas diganti

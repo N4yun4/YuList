@@ -48,14 +48,15 @@ export component SettingsNav inherits Rectangle {
         }
         Rectangle { height: 8px; }
         for item in [
-            { section: Section.general, label: @tr("General") },
-            { section: Section.appearance, label: @tr("Appearance") },
-            { section: Section.tasks, label: @tr("Tasks") },
-            { section: Section.data, label: @tr("Data") },
-            { section: Section.shortcuts, label: @tr("Shortcuts") },
-            { section: Section.about, label: @tr("About") },
+            { section: Section.general, label: @tr("General"), icon: Icons.sliders },
+            { section: Section.appearance, label: @tr("Appearance"), icon: Icons.shade },
+            { section: Section.tasks, label: @tr("Tasks"), icon: Icons.list },
+            { section: Section.data, label: @tr("Data"), icon: Icons.data },
+            { section: Section.shortcuts, label: @tr("Shortcuts"), icon: Icons.keyboard },
+            { section: Section.about, label: @tr("About"), icon: Icons.info },
         ]: NavItem {
             label: item.label;
+            icon: item.icon;
             active: Prefs.section == item.section;
             clicked => {
                 Prefs.show-section(item.section);
@@ -138,7 +139,7 @@ component AppearancePage inherits VerticalLayout {
         }
     }
     accent := SettingRow {
-        label: @tr("Accent colour");
+        label: @tr("Colour");
         Swatches {
             label: accent.label;
             current: Prefs.now.accent;
@@ -219,9 +220,9 @@ export component SettingsView inherits Rectangle {
     changed section => { area.content-y = 0px; }
 
     Text {
-        x: 32px;
+        x: page.x + 32px;
         y: 26px;
-        width: parent.width - 64px - 116px;
+        width: min(page.width - 64px, parent.width - self.x - 32px - 116px);
         text: Prefs.section == Section.general ? @tr("General")
             : Prefs.section == Section.appearance ? @tr("Appearance")
             : Prefs.section == Section.tasks ? @tr("Tasks")
@@ -240,7 +241,18 @@ export component SettingsView inherits Rectangle {
             mouse-drag-pan-enabled: false;
             content-width: self.width;
             content-height: page.preferred-height;
+            Rectangle {
+                x: page.x + 14px;
+                y: 0;
+                width: page.width - 28px;
+                height: page.preferred-height - 20px;
+                border-radius: Theme.card-radius;
+                border-width: 1px;
+                border-color: Theme.card-line;
+                background: Theme.card;
+            }
             page := VerticalLayout {
+                x: (area.width - self.width) / 2;
                 // Lines that run across a wide screen are hard to follow.
                 width: min(area.width, 720px * Theme.scale + 64px);
                 padding-left: 32px;
