@@ -85,6 +85,7 @@ component NextTask inherits Pressable {
 component Capsule inherits Pressable {
     in property <string> icon;
     in property <Figure> figure;
+    in property <bool> with-meter;
     height: 34px * Theme.scale;
     border-radius: self.height / 2;
     background: self.has-hover ? Theme.fill-over : Theme.fill;
@@ -113,7 +114,7 @@ component Capsule inherits Pressable {
             vertical-alignment: center;
             accessible-role: none;
         }
-        VerticalLayout {
+        if root.with-meter: VerticalLayout {
             alignment: center;
             Meter { figure: root.figure; }
         }
@@ -123,7 +124,8 @@ component Capsule inherits Pressable {
 /// The first page: the time, what comes next, and how far everything is.
 export component HomeView inherits Rectangle {
     callback open(id: string);
-    property <bool> roomy: self.height >= 440px * Theme.scale;
+    property <bool> roomy: self.height >= 400px * Theme.scale;
+    property <bool> with-meters: self.width >= 560px * Theme.scale;
 
     head := VerticalLayout {
         y: root.height * (App.next.length > 0 && root.roomy ? 0.2 : 0.33);
@@ -181,18 +183,21 @@ export component HomeView inherits Rectangle {
             label: @tr("Today");
             icon: Icons.list;
             figure: App.day-figure;
+            with-meter: root.with-meters;
             clicked => { App.show(View.day); }
         }
         Capsule {
             label: @tr("Week targets");
             icon: Icons.week;
             figure: App.week-figure;
+            with-meter: root.with-meters;
             clicked => { App.show(View.week); }
         }
         Capsule {
             label: @tr("Month targets");
             icon: Icons.calendar;
             figure: App.month-figure;
+            with-meter: root.with-meters;
             clicked => { App.show(View.month); }
         }
     }

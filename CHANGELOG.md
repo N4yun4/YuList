@@ -4,6 +4,31 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 numbers follow [Semantic Versioning](https://semver.org/). The release workflow publishes the
 section of a version as its release notes.
 
+## [0.2.0] - not released yet
+
+### Added
+
+- Week view: a card for each day and one for the targets of the week.
+- Month view: a calendar with the tasks of each day, and the targets of the month beside it.
+- Targets for a week or a month. Drag one onto a day when you take it up, or use "Move to…" in its
+  menu. The task keeps a note of where it came from, and can go back to a whole week or month.
+- Home page: the time, the next three tasks of today, and how far the day and the targets are.
+- A setting for the page YuList opens with.
+- Shortcuts for the home page (`Ctrl+0`), the week (`Ctrl+2`) and the month (`Ctrl+3`).
+  `Alt+Left` and `Alt+Right` now go to the week or month before and after as well.
+
+### Changed
+
+- A new look: a window of tinted glass without the frame of Windows, rounded pages and cards, and a
+  field for new tasks at the top of every page. The sidebar shows the days of the week.
+- Blue is the first accent colour. If you have used YuList before, it keeps the colour you have.
+- The smallest window is 760 x 520 now.
+
+### Fixed
+
+- After a message had gone while a menu, a calendar or a list was open, the keyboard did nothing
+  until the next click.
+
 ## [0.1.0] - 2026-12-27
 
 First version.

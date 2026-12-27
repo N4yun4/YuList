@@ -1,6 +1,6 @@
 # Persiapan M2 (tampilan Minggu dan Bulan)
 
-Catatan dari tinjauan akhir M1. Lima yang pertama dikerjakan sebelum ada tugas pekan atau bulan.
+Catatan dari tinjauan akhir M1. **Kelima butir pertama sudah dikerjakan di v0.2.0**: `edit` dan `move_to` terpisah, data v0.1 menjadi berkas uji (`tests/data/v0.1`), daftar kartu menerima modelnya sendiri, `AppState` memegang halaman dan periodenya, dan popup yang terbuka tercatat di `App.popup-open`.
 
 1. **`AppState::edit` selalu menyimpan `Period::Day`.** Menandai penting atau mengubah catatan target pekan atau bulan akan mengubahnya menjadi tugas harian. Pisahkan "ubah isi" dari "pindah ke `Period`".
 2. **Belum ada jalur migrasi data.** Skema lama terbaca sebagai `Corrupt`, dan impor hanya menerima skema sekarang. Kolom baru di `Task` perlu `#[serde(default)]`. Simpan basis data dan cadangan v0.1 sebagai berkas uji.

@@ -138,7 +138,7 @@ component Swatch inherits Rectangle {
 /// The accent colours. The chosen one has a tick, and its name is read out.
 export component Swatches inherits Choice {
     property <[string]> names: [
-        @tr("Green"), @tr("Blue"), @tr("Purple"), @tr("Orange"), @tr("Pink"), @tr("Gray"),
+        @tr("Blue"), @tr("Green"), @tr("Purple"), @tr("Orange"), @tr("Pink"), @tr("Gray"),
     ];
     count: 6;
     accessible-value: root.names[root.current];

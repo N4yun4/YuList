@@ -19,8 +19,8 @@ const FIRST_DAYS: [FirstDay; 4] = [
 const PAGES: [Page; 4] = [Page::Home, Page::Day, Page::Week, Page::Month];
 const THEMES: [ThemeChoice; 3] = [ThemeChoice::System, ThemeChoice::Light, ThemeChoice::Dark];
 const ACCENTS: [Accent; 6] = [
-    Accent::Green,
     Accent::Blue,
+    Accent::Green,
     Accent::Purple,
     Accent::Orange,
     Accent::Pink,

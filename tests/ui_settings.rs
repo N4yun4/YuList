@@ -210,6 +210,12 @@ fn theme_accent_and_size_apply_live() {
         theme.get_accent(),
         slint::Color::from_rgb_u8(0x8D, 0xBB, 0xF5)
     );
+    assert_eq!(value(&ui, "Accent colour"), "Blue");
+    click(&one(&ui, "Green"));
+    assert_eq!(
+        theme.get_accent(),
+        slint::Color::from_rgb_u8(0x74, 0xC6, 0xAE)
+    );
     click(&one(&ui, "Large"));
     assert_eq!(theme.get_scale(), 1.15);
     click(&one(&ui, "Compact"));

@@ -6,14 +6,19 @@ Aplikasi daftar tugas yang kecil untuk Windows, dibuat dengan Rust dan
 [Slint](https://slint.dev/). Tidak perlu akun dan tidak pernah tersambung ke internet. Tugasmu
 disimpan dalam berkas di komputermu sendiri.
 
-![Tampilan Hari dengan tema terang](docs/images/day-light-id.png)
+![Beranda dengan tema terang](docs/images/home-id.png)
 
-| Tema gelap | Setelan |
+| Minggu | Bulan |
 |---|---|
-| ![Tampilan Hari dengan tema gelap](docs/images/day-dark-id.png) | ![Setelan tampilan](docs/images/settings-id.png) |
+| ![Tampilan Minggu](docs/images/week-id.png) | ![Tampilan Bulan](docs/images/month-id.png) |
+| **Hari, tema gelap** | **Setelan** |
+| ![Tampilan Hari dengan tema gelap](docs/images/day-id.png) | ![Setelan tampilan](docs/images/settings-id.png) |
 
 ## Yang bisa dilakukan
 
+- **Beranda.** Jam, tugas berikutnya hari ini, dan kemajuan hari, minggu, dan bulan.
+- **Minggu dan Bulan.** Tugas setiap hari dalam sekali lihat, ditambah target untuk satu minggu atau
+  satu bulan. Seret target ke sebuah tanggal saat mulai dikerjakan.
 - **Tampilan Hari.** Daftar tugas satu tanggal beserta jumlah yang sudah selesai. Tugas bisa
   ditambah, diubah, ditandai selesai, ditandai penting, dihapus, diurutkan, diberi catatan, atau
   dipindah ke tanggal lain.
@@ -33,7 +38,7 @@ disimpan dalam berkas di komputermu sendiri.
 
 ## Rencana
 
-Tampilan minggu dan bulan, tugas berulang dan tugas yang belum selesai, ringkasan, pencarian,
+Tugas berulang dan tugas yang belum selesai, ringkasan, pencarian,
 tambah cepat, dan bahasa lain. Semuanya belum ada. Rencana lengkapnya ada di
 [docs/02-PRD.md](docs/02-PRD.md).
 

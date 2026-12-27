@@ -5,14 +5,19 @@
 A small to-do app for Windows, written in Rust with [Slint](https://slint.dev/). It needs no
 account and never connects to the internet. Your tasks stay in a file on your computer.
 
-![The Day view in the light theme](docs/images/day-light-en.png)
+![The home page in the light theme](docs/images/home-en.png)
 
-| Dark theme | Settings |
+| Week | Month |
 |---|---|
-| ![The Day view in the dark theme](docs/images/day-dark-en.png) | ![The appearance settings](docs/images/settings-en.png) |
+| ![The week view](docs/images/week-en.png) | ![The month view](docs/images/month-en.png) |
+| **Day, dark theme** | **Settings** |
+| ![The day view in the dark theme](docs/images/day-en.png) | ![The appearance settings](docs/images/settings-en.png) |
 
 ## What it does
 
+- **Home.** The time, the next tasks of today, and how far the day, the week and the month are.
+- **Week and month.** The tasks of every day at a glance, and targets that belong to the week or
+  month as a whole. Drag a target onto a day when you take it up.
 - **Day view.** The tasks of one day and how many are done. Add, edit, mark as done, mark as
   important, delete and reorder them, give them a note, or move them to another date.
 - **Undo.** The last change can be taken back with `Ctrl+Z`. A deleted task also shows an "Undo"
@@ -30,7 +35,7 @@ account and never connects to the internet. Your tasks stay in a file on your co
 
 ## Planned
 
-Week and month views, repeating and unfinished tasks, a summary, search, quick add and more
+Repeating and unfinished tasks, a summary, search, quick add and more
 languages. None of these exist yet. The full plan is in [docs/02-PRD.md](docs/02-PRD.md) (in
 Indonesian).
 

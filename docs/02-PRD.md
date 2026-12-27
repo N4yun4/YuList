@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | **Disetujui 27 Desember 2026**, diperbarui dengan F11 sampai F14 |
+| Status | **Disetujui 27 Desember 2026**, diperbarui dengan F11 sampai F15 dan gaya visual baru untuk v0.2.0 |
 | Tanggal | 27 Desember 2026 |
 | Platform | Windows 11 (64-bit) |
 | Repo | https://github.com/N4yun4/YuList |
@@ -39,7 +39,7 @@ Setiap tugas menempel ke satu **periode**:
 | Periode | Contoh | Muncul di |
 |---|---|---|
 | Hari | "Kumpulkan laporan", 28 Desember | Hari, Minggu, Bulan |
-| Minggu | "Baca 2 jurnal", minggu ini | Panel samping Minggu |
+| Minggu | "Baca 2 jurnal", minggu ini | Kartu "Minggu ini" di Minggu |
 | Bulan | "Selesaikan bab 3", Januari | Panel samping Bulan |
 
 Tugas bulan bisa **diturunkan** ke minggu atau hari dengan drag atau menu. Tugas itu berpindah, bukan disalin, sehingga tidak ada data ganda. Tugas juga bisa dinaikkan kembali lewat menu. Asal periodenya tetap tersimpan dan tampil sebagai keterangan kecil, misalnya "dari target Januari".
@@ -60,8 +60,8 @@ Tugas bulan bisa **diturunkan** ke minggu atau hari dengan drag atau menu. Tugas
 - Pindah hari dengan panah. Tombol "Hari ini" muncul saat melihat tanggal lain.
 
 **F3. Tampilan Minggu**
-- Tujuh kolom, dimulai dari hari pertama pekan (lihat F12), ditambah panel "Minggu ini" untuk tugas tanpa hari.
-- Drag tugas antar kolom untuk mengganti hari.
+- Tujuh kartu hari, dimulai dari hari pertama pekan (lihat F12), ditambah kartu "Minggu ini" untuk target tanpa hari. Dua baris berisi empat kartu, atau satu baris berisi delapan bila jendela cukup lebar.
+- Drag tugas antar kartu untuk mengganti hari. Tombol `+` pada kartu mengarahkan kolom tambah tugas ke hari itu.
 
 **F4. Tampilan Bulan**
 - Kisi kalender, ditambah panel "Bulan ini" untuk target bulanan.
@@ -89,11 +89,12 @@ Tugas bulan bisa **diturunkan** ke minggu atau hari dengan drag atau menu. Tugas
 
 **F8. Tampilan aplikasi**
 - Tema terang, gelap, atau ikut sistem.
+- Jendela tanpa bingkai Windows. Tombol kecilkan, besarkan, dan tutup digambar sendiri. Jendela digeser lewat bagian atasnya, dan klik dua kali di sana membesarkannya.
 - Posisi dan ukuran jendela diingat. Hanya satu jendela yang bisa berjalan.
 - Layar "Tentang" memuat versi dan widget `AboutSlint` (syarat lisensi).
 
 **F11. Ringkasan harian, mingguan, dan bulanan**
-- Menu keempat di sidebar, dengan pilihan Hari / Minggu / Bulan dan panah periode.
+- Halaman tersendiri di sidebar, dengan pilihan Hari / Minggu / Bulan dan panah periode.
 - **Hari:** jumlah selesai dari total, bilah kemajuan, daftar selesai, dan daftar yang masih terbuka.
 - **Minggu:** jumlah selesai dari total, satu batang per hari, target minggu, dan hari paling produktif.
 - **Bulan:** jumlah selesai dari total, kisi kalender dengan warna makin pekat sesuai jumlah selesai, target bulan, dan perbandingan dengan bulan lalu.
@@ -128,10 +129,11 @@ Tugas bulan bisa **diturunkan** ke minggu atau hari dengan drag atau menu. Tugas
 | Umum | Bahasa | Ikut Windows |
 | | Hari pertama pekan: ikut Windows, Senin, Minggu, Sabtu | Ikut Windows |
 | | Hari baru dimulai pukul 00.00 sampai 06.00, untuk yang sering begadang | 00.00 |
+| | Tampilan pertama: Beranda, Hari, Minggu, Bulan | Beranda |
 | | Buka saat Windows menyala | Mati |
 | | Selalu di atas jendela lain | Mati |
 | Tampilan | Tema: ikut Windows, terang, gelap | Ikut Windows |
-| | Warna aksen: hijau, biru, ungu, oranye, merah muda, abu | Hijau |
+| | Warna aksen: biru, hijau, ungu, oranye, merah muda, abu | Biru |
 | | Ukuran teks: kecil, normal, besar | Normal |
 | | Kerapatan daftar: nyaman, rapat | Nyaman |
 | | Animasi: ikut Windows, nyala, mati | Ikut Windows |
@@ -146,7 +148,12 @@ Tugas bulan bisa **diturunkan** ke minggu atau hari dengan drag atau menu. Tugas
 | Tentang | Versi, tautan kode sumber dan halaman rilis, `AboutSlint` | |
 | | Kembalikan semua setelan ke bawaan, tanpa menyentuh tugas | |
 
-Pilihan lain menyusul bersama fiturnya: tampilan pertama saat dibuka (M2), bagian "Belum selesai" (M3), serta pengingat dan ikon tray (1.1).
+Pilihan lain menyusul bersama fiturnya: bagian "Belum selesai" (M3), serta pengingat dan ikon tray (1.1).
+
+**F15. Beranda**
+- Halaman pertama: jam, tanggal, tiga tugas terbuka berikutnya hari ini, dan kemajuan hari, target minggu, dan target bulan.
+- Tugas bisa dicentang di sana. Klik tugas membukanya di tampilan Hari, dan klik angka kemajuan membuka tampilannya.
+- Tugas baru dari Beranda masuk ke hari ini.
 
 ### Sebaiknya ada, dikerjakan setelah fitur wajib
 
@@ -164,44 +171,45 @@ Kandidat versi 1.1: pengingat notifikasi, ikon tray, kategori berwarna, dan subt
 
 ## 5. Rancangan antarmuka
 
+**Acuan gaya:** dashboard Zephium, atas permintaan pemilik: jendela kaca berwarna, lembar halaman bersudut bulat, dan kolom di takik atas. Latar Beranda berupa gradasi siang atau malam tanpa awan. Nama, logo, dan gambar Zephium tidak dipakai.
+
 **Prinsip:** satu fokus per layar, teks sebagai elemen utama, dan kontrol sekunder muncul saat hover atau fokus keyboard.
 
-### Hari
+### Beranda
 
 ```
-┌───────────────────────────────────────────────────────────┐
-│ YuList                                           ─  □  ✕  │
-├──────────┬────────────────────────────────────────────────┤
-│          │  Senin, 28 Desember               ‹  ›         │
-│ ▌Hari    │  1 dari 4 selesai                              │
-│  Minggu  │                                                │
-│  Bulan   │  Belum selesai · 2          Pindahkan semua    │
-│ Ringkasan│                                                │
-│          │  ○  Balas email dosen       Sabtu     →  ⋯     │
-│          │  ○  Cuci sepatu             Minggu    →  ⋯     │
-│          │                                                │
-│          │  ●  Olahraga pagi           ↻                  │
-│          │  ○  Kumpulkan laporan       !                  │
-│          │  ○  Draf bab 3              dari target Des    │
-│          │  ○  Beli galon                                 │
-│          │                                                │
-│ Setelan  │  +  Tambah tugas                               │
-└──────────┴────────────────────────────────────────────────┘
+┌──────────────┬──────────╮                      ╭──────────┐
+│ YuList   ‹ › │          │ + Tambah tugas       │   ─ □ ✕  │
+│ Hari Min Bul │          ╰──────────────────────╯          │
+│  ⌂ Beranda   │                Y U L I S T                 │
+│              │     21.50 · Minggu, 27 Desember 2026       │
+│ Minggu ini   │   ┌────────────────────────────────────┐   │
+│ 21 Senin     │   │ ○  Kumpulkan laporan            •  │   │
+│ 22 Selasa    │   │ ○  Balas email dosen               │   │
+│ ...          │   │ ○  Draf bab 3                      │   │
+│ 27 Minggu  4 │   └────────────────────────────────────┘   │
+│              │                                            │
+│ ⚙ ☾          │ (Hari ini 1/5) (Target minggu 1/3) (Bulan) │
+└──────────────┴────────────────────────────────────────────┘
 ```
 
-### Bulan
+### Minggu
 
 ```
-┌──────────┬──────────────────────────────────┬─────────────┐
-│          │  Januari 2027            ‹  ›    │ Bulan ini   │
-│  Hari    │  Sen Sel Rab Kam Jum Sab Min     │ 1 dari 3    │
-│  Minggu  │                   1   2   3      │             │
-│ ▌Bulan   │   4   5   6   7   8   9  10      │ ○ Bab 3     │
-│ Ringkasan│  11  12  13  14  15  16  17      │ ○ Servis    │
-│          │  18  19  20  21  22  23  24      │   motor     │
-│ Setelan  │  25  26  27  28  29  30  31      │ ● Bayar UKT │
-└──────────┴──────────────────────────────────┴─────────────┘
+┌──────────────┬────────────────────────────────────────────┐
+│ YuList   ‹ › │  21 Desember – 27 Desember        ─ □ ✕   │
+│ Hari Min Bul │ ┌────────┐ ┌────────┐ ┌────────┐ ┌────────┐ │
+│  ⌂ Beranda   │ │Sen 21 +│ │Sel 22 +│ │Rab 23 +│ │Kam 24 +│ │
+│              │ │○ Kuis  │ │        │ │        │ │        │ │
+│ Minggu ini   │ └────────┘ └────────┘ └────────┘ └────────┘ │
+│ 21 Senin     │ ┌────────┐ ┌────────┐ ┌────────┐ ┌────────┐ │
+│ ...          │ │Jum 25 +│ │Sab 26 +│ │Min 27 +│ │Minggu  │ │
+│              │ │        │ │        │ │        │ │ini 1/3 │ │
+│ ⚙ ☾          │ └────────┘ └────────┘ └────────┘ └────────┘ │
+└──────────────┴────────────────────────────────────────────┘
 ```
+
+Tampilan Hari berisi satu daftar dengan judul tanggal. Tampilan Bulan berisi kisi kalender dengan kartu "Bulan ini" di kanan. Sketsa di bawah menunjukkan isi halamannya; sidebar mengikuti gambar di atas.
 
 ### Ringkasan (Minggu)
 
@@ -248,30 +256,30 @@ Pada tampilan Bulan, judul tugas tampil di dalam sel jika lebarnya cukup. Pada j
 
 ### Gaya visual
 
+Jendela adalah satu lembar kaca berwarna. Halaman, kartu, dan tombol ada di atasnya dengan putih tembus pandang. Nilai lengkapnya ada di `ui/theme.slint`.
+
 | Token | Terang | Gelap |
 |---|---|---|
-| Latar | `#FFFFFF` | `#15171A` |
-| Permukaan | `#F5F6F7` | `#1D2024` |
-| Garis | `#E4E6E9` | `#2C3036` |
-| Teks utama | `#1A1D21` | `#E8EAED` |
-| Teks sekunder | `#5F6670` | `#9AA1AB` |
-| Aksen | `#2F6F5E` | `#6FBFA8` |
-| Belum selesai | `#8A5A00` | `#D9A441` |
-
-Warna aksen lain, semuanya minimal 5,4 : 1 terhadap latar dan permukaan:
+| Kaca, bagian atas | `#A9CFFB` | `#1C3663` |
+| Kartu | putih 66% | putih 5,5% |
+| Menu dan pesan | `#FFFFFF` | `#1A2233` |
+| Teks utama | `#15202E` | `#E9EEF7` |
+| Teks sekunder | `#46556A` | `#A3B0C4` |
+| Belum selesai dan peringatan | `#7F5200` | `#E0B05A` |
 
 | Aksen | Terang | Gelap |
 |---|---|---|
-| Biru | `#2B5FA8` | `#84B3EE` |
-| Ungu | `#6A4BA3` | `#B7A0E8` |
-| Oranye | `#9A4A12` | `#E8A06B` |
-| Merah muda | `#A33A63` | `#EC97B4` |
-| Abu | `#3F4650` | `#C3C9D1` |
+| Biru | `#1B57B8` | `#8DBBF5` |
+| Hijau | `#25614F` | `#74C6AE` |
+| Ungu | `#62439C` | `#BBA5EC` |
+| Oranye | `#8C4310` | `#EBA673` |
+| Merah muda | `#98325A` | `#EF9CB8` |
+| Abu | `#3F4650` | `#C8CED7` |
 
 - **Huruf:** Segoe UI. Jepang, Korea, dan Mandarin memakai huruf bawaan Windows masing-masing. Judul 22 px, isi 14 px, keterangan 12 px.
-- **Jarak:** kelipatan 4 px. Tinggi baris tugas 40 px. Sudut 6 px.
+- **Jarak:** kelipatan 4 px. Tinggi baris tugas 40 px, di dalam kartu 30 px. Sudut kartu dan halaman 12 px, tombol membulat penuh.
 - **Animasi:** 120 sampai 160 ms, hanya warna, posisi, dan tinggi. Mengikuti setelan "kurangi gerakan" Windows.
-- **Jendela:** bingkai asli Windows. Ukuran awal 960 × 640, minimum 720 × 480.
+- **Jendela:** tanpa bingkai, sudut bulat dan bayangan dari Windows 11. Ukuran awal 1120 × 720, minimum 760 × 520.
 - **Ikon:** vektor `Path`, satu ketebalan garis.
 
 ### Pintasan keyboard
@@ -279,11 +287,13 @@ Warna aksen lain, semuanya minimal 5,4 : 1 terhadap latar dan permukaan:
 | Tombol | Aksi |
 |---|---|
 | `Ctrl+N` | Tambah tugas |
-| `Ctrl+1` / `2` / `3` / `4` | Hari / Minggu / Bulan / Ringkasan |
+| `Ctrl+0` | Beranda |
+| `Ctrl+1` / `2` / `3` / `4` | Hari / Minggu / Bulan / Ringkasan (mulai M4) |
 | `Ctrl+T` | Kembali ke hari ini |
 | `Ctrl+,` | Setelan |
 | `Alt+←` / `→` | Periode sebelumnya / berikutnya |
 | `↑` / `↓` | Pilih tugas |
+| `←` / `→` | Pindah kartu di Minggu, pindah tanggal di Bulan |
 | `Spasi` | Tandai selesai |
 | `Enter` | Buka detail tugas |
 | `Delete` | Hapus |
@@ -295,7 +305,7 @@ Setiap aksi drag punya padanan di menu `⋯`, sehingga seluruh aplikasi bisa dip
 
 | Ukuran | Target | Cara mengukur |
 |---|---|---|
-| Memori saat diam | ≤ 40 MB private working set | 60 detik setelah dibuka, 1.000 tugas, jendela 960 × 640 |
+| Memori saat diam | ≤ 40 MB private working set | 60 detik setelah dibuka, 1.000 tugas, jendela 1120 × 720 |
 | CPU saat diam | < 0,5% satu core | Rata-rata 60 detik |
 | Waktu buka | ≤ 500 ms sampai daftar tampil | Median 10 kali, build release |
 | Ukuran exe | ≤ 20 MB | Build release dengan LTO |
@@ -388,7 +398,7 @@ Kejadian               kunci: (id pengulangan, tanggal asli)
 |---|---|---|
 | **M0. Pembuktian** | Jendela berisi 1.000 baris, animasi, data redb, huruf Latin, Sirilik, Jepang, Korea, dan Mandarin | Build berhasil; memori, waktu buka, dan ukuran sesuai target; teks tajam menurutmu |
 | **M1. Inti**, v0.1.0 | F1, F2, F7, F8, F14, fondasi bahasa (Indonesia dan Inggris), build otomatis di GitHub | Bisa dipakai harian; uji mati paksa lulus |
-| **M2. Minggu dan Bulan**, v0.2.0 | F3, F4, menurunkan target | Drag dan padanan keyboard berfungsi |
+| **M2. Minggu dan Bulan**, v0.2.0 | F3, F4, F15, menurunkan target, gaya visual baru | Drag dan padanan keyboard berfungsi |
 | **M3. Berulang dan terlewat**, v0.3.0 | F5, F6 | Uji aturan tanggal lulus, termasuk Februari dan pergantian tahun |
 | **M4. Ringkasan**, v0.4.0 | F11 | Angka ringkasan sama dengan tampilan Hari pada data uji |
 | **M5. Bahasa dan pemolesan**, v0.5.0 | F9, F10, F12 lengkap, aksesibilitas | 10 bahasa lengkap tanpa teks terpotong; semua target bagian 6 terukur |
