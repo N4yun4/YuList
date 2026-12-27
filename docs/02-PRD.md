@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | **Disetujui 27 Desember 2026**, diperbarui dengan F11 sampai F13 |
+| Status | **Disetujui 27 Desember 2026**, diperbarui dengan F11 sampai F14 |
 | Tanggal | 27 Desember 2026 |
 | Platform | Windows 11 (64-bit) |
 | Repo | https://github.com/N4yun4/YuList |
@@ -118,6 +118,36 @@ Tugas bulan bisa **diturunkan** ke minggu atau hari dengan drag atau menu. Tugas
 - README berbahasa Inggris dan Indonesia, dengan tangkapan layar dan cara memasang.
 - Aplikasi tidak memeriksa pembaruan sendiri, sesuai janji tanpa koneksi jaringan. Layar "Tentang" menyediakan tautan ke halaman rilis.
 
+**F14. Setelan**
+- Dibuka dari sidebar atau `Ctrl+,`. Sidebar berganti menjadi daftar bagian, dengan tombol kembali di atasnya.
+- Setiap perubahan langsung berlaku dan tersimpan. Tidak ada tombol "Simpan" dan tidak perlu membuka ulang aplikasi.
+- Hanya pilihan yang sudah berfungsi yang ditampilkan.
+
+| Bagian | Pilihan | Bawaan |
+|---|---|---|
+| Umum | Bahasa | Ikut Windows |
+| | Hari pertama pekan: ikut Windows, Senin, Minggu, Sabtu | Ikut Windows |
+| | Hari baru dimulai pukul 00.00 sampai 06.00, untuk yang sering begadang | 00.00 |
+| | Buka saat Windows menyala | Mati |
+| | Selalu di atas jendela lain | Mati |
+| Tampilan | Tema: ikut Windows, terang, gelap | Ikut Windows |
+| | Warna aksen: hijau, biru, ungu, oranye, merah muda, abu | Hijau |
+| | Ukuran teks: kecil, normal, besar | Normal |
+| | Kerapatan daftar: nyaman, rapat | Nyaman |
+| | Animasi: ikut Windows, nyala, mati | Ikut Windows |
+| Tugas | Tugas baru masuk ke: bawah, atas | Bawah |
+| | Tugas selesai turun ke bawah | Mati |
+| | Sembunyikan tugas selesai | Mati |
+| Data | Lokasi data, dengan tombol buka folder | |
+| | Ekspor dan impor JSON | |
+| | Daftar cadangan otomatis, masing-masing bisa dipulihkan | |
+| | Hapus semua tugas, dengan konfirmasi dan cadangan lebih dulu | |
+| Pintasan | Daftar semua pintasan keyboard | |
+| Tentang | Versi, tautan kode sumber dan halaman rilis, `AboutSlint` | |
+| | Kembalikan semua setelan ke bawaan, tanpa menyentuh tugas | |
+
+Pilihan lain menyusul bersama fiturnya: tampilan pertama saat dibuka (M2), bagian "Belum selesai" (M3), serta pengingat dan ikon tray (1.1).
+
 ### Sebaiknya ada, dikerjakan setelah fitur wajib
 
 **F9. Tambah cepat dengan bahasa sehari-hari.** Tersedia untuk bahasa Indonesia dan Inggris di 1.0. Bahasa lain memakai pemilih tanggal. Mengetik "bayar kos tiap tanggal 5" mengenali jadwalnya. Hasilnya tampil sebagai chip sebelum disimpan dan bisa dilepas.
@@ -198,6 +228,24 @@ Setiap batang punya bagian terisi (selesai) dan garis samar (total). Warna tidak
 
 Pada tampilan Bulan, judul tugas tampil di dalam sel jika lebarnya cukup. Pada jendela sempit, sel menampilkan titik.
 
+### Setelan
+
+```
+┌──────────┬────────────────────────────────────────────────┐
+│ ‹ Kembali│  Tampilan                                      │
+│          │                                                │
+│  Umum    │  Tema              [Windows] Terang  Gelap     │
+│ ▌Tampilan│  ────────────────────────────────────────────  │
+│  Tugas   │  Warna aksen       (●) ○  ○  ○  ○  ○           │
+│  Data    │  ────────────────────────────────────────────  │
+│  Pintasan│  Ukuran teks        Kecil  [Normal]  Besar     │
+│  Tentang │  ────────────────────────────────────────────  │
+│          │  Kerapatan daftar  [Nyaman]  Rapat             │
+│          │  ────────────────────────────────────────────  │
+│          │  Animasi           [Windows]  Nyala  Mati      │
+└──────────┴────────────────────────────────────────────────┘
+```
+
 ### Gaya visual
 
 | Token | Terang | Gelap |
@@ -209,6 +257,16 @@ Pada tampilan Bulan, judul tugas tampil di dalam sel jika lebarnya cukup. Pada j
 | Teks sekunder | `#5F6670` | `#9AA1AB` |
 | Aksen | `#2F6F5E` | `#6FBFA8` |
 | Belum selesai | `#8A5A00` | `#D9A441` |
+
+Warna aksen lain, semuanya minimal 5,4 : 1 terhadap latar dan permukaan:
+
+| Aksen | Terang | Gelap |
+|---|---|---|
+| Biru | `#2B5FA8` | `#84B3EE` |
+| Ungu | `#6A4BA3` | `#B7A0E8` |
+| Oranye | `#9A4A12` | `#E8A06B` |
+| Merah muda | `#A33A63` | `#EC97B4` |
+| Abu | `#3F4650` | `#C3C9D1` |
 
 - **Huruf:** Segoe UI. Jepang, Korea, dan Mandarin memakai huruf bawaan Windows masing-masing. Judul 22 px, isi 14 px, keterangan 12 px.
 - **Jarak:** kelipatan 4 px. Tinggi baris tugas 40 px. Sudut 6 px.
@@ -223,6 +281,7 @@ Pada tampilan Bulan, judul tugas tampil di dalam sel jika lebarnya cukup. Pada j
 | `Ctrl+N` | Tambah tugas |
 | `Ctrl+1` / `2` / `3` / `4` | Hari / Minggu / Bulan / Ringkasan |
 | `Ctrl+T` | Kembali ke hari ini |
+| `Ctrl+,` | Setelan |
 | `Alt+←` / `→` | Periode sebelumnya / berikutnya |
 | `↑` / `↓` | Pilih tugas |
 | `Spasi` | Tandai selesai |
@@ -328,11 +387,11 @@ Kejadian               kunci: (id pengulangan, tanggal asli)
 | Tahap | Isi | Selesai jika |
 |---|---|---|
 | **M0. Pembuktian** | Jendela berisi 1.000 baris, animasi, data redb, huruf Latin, Sirilik, Jepang, Korea, dan Mandarin | Build berhasil; memori, waktu buka, dan ukuran sesuai target; teks tajam menurutmu |
-| **M1. Inti**, v0.1.0 | F1, F2, F7, fondasi bahasa (Indonesia dan Inggris), build otomatis di GitHub | Bisa dipakai harian; uji mati paksa lulus |
+| **M1. Inti**, v0.1.0 | F1, F2, F7, F8, F14, fondasi bahasa (Indonesia dan Inggris), build otomatis di GitHub | Bisa dipakai harian; uji mati paksa lulus |
 | **M2. Minggu dan Bulan**, v0.2.0 | F3, F4, menurunkan target | Drag dan padanan keyboard berfungsi |
 | **M3. Berulang dan terlewat**, v0.3.0 | F5, F6 | Uji aturan tanggal lulus, termasuk Februari dan pergantian tahun |
 | **M4. Ringkasan**, v0.4.0 | F11 | Angka ringkasan sama dengan tampilan Hari pada data uji |
-| **M5. Bahasa dan pemolesan**, v0.5.0 | F8, F9, F10, F12 lengkap, aksesibilitas | 10 bahasa lengkap tanpa teks terpotong; semua target bagian 6 terukur |
+| **M5. Bahasa dan pemolesan**, v0.5.0 | F9, F10, F12 lengkap, aksesibilitas | 10 bahasa lengkap tanpa teks terpotong; semua target bagian 6 terukur |
 | **M6. Rilis**, v1.0.0 | F13 | Exe dari GitHub Releases berjalan di Windows 11 tanpa Rust terpasang |
 
 **Jika M0 gagal:** saya berhenti dan melapor dengan hasil ukurnya, lalu kita memilih ulang pendekatan sebelum membangun fitur.
@@ -364,6 +423,7 @@ Kejadian               kunci: (id pengulangan, tanggal asli)
 | Slint + redb | Disetujui; lolos semua target angka di [M0](03-hasil-m0.md) |
 | Pengingat notifikasi ditunda ke 1.1 | Disetujui |
 | Banyak bahasa, ringkasan, repo YuList | Diminta 27 Desember 2026 |
+| Setelan lengkap | Diminta 27 Desember 2026; rincian F14 [usulan] |
 | Daftar 10 bahasa di F12 | [usulan] |
 | Lisensi kode sumber | **Belum dipilih** |
 | Kapan repo dijadikan publik | **Belum dipilih** |
