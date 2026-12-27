@@ -1,3 +1,5 @@
 target/
 tools/dlltool-shim/bin/
 *.redb
+# Written by v0.1.0, for the tests.
+!tests/data/v0.1/yulist.redb
