@@ -6,7 +6,10 @@ import { Theme } from "theme.slint";
 export component Message inherits Rectangle {
     /// The button the keyboard is on is about to disappear.
     callback focus-lost();
-    height: 40px * Theme.scale;
+    property <bool> good: App.notice == Notice.task-deleted || App.notice == Notice.tasks-exported
+        || App.notice == Notice.tasks-imported || App.notice == Notice.tasks-restored
+        || App.notice == Notice.all-deleted;
+    height: max(40px * Theme.scale, line.preferred-height);
     border-radius: Theme.radius;
     border-width: 1px;
     border-color: Theme.line;
@@ -14,18 +17,28 @@ export component Message inherits Rectangle {
     accessible-role: AccessibleRole.text;
     accessible-label: text.text;
     accessible-live-region: polite;
-    HorizontalLayout {
+    line := HorizontalLayout {
         padding-left: 14px;
         padding-right: 4px;
         spacing: 12px;
         text := Text {
             horizontal-stretch: 1;
             text: App.notice == Notice.task-deleted ? @tr("Task deleted")
+                : App.notice == Notice.tasks-exported ? @tr("{n} task exported" | "{n} tasks exported" % App.notice-tasks)
+                : App.notice == Notice.tasks-imported ? @tr("{n} task imported" | "{n} tasks imported" % App.notice-tasks)
+                : App.notice == Notice.tasks-restored ? @tr("{n} task restored" | "{n} tasks restored" % App.notice-tasks)
+                : App.notice == Notice.all-deleted ? @tr("{n} task deleted" | "{n} tasks deleted" % App.notice-tasks)
+                : App.notice == Notice.export-failed ? @tr("The file could not be written")
+                : App.notice == Notice.open-failed ? @tr("Windows could not open this")
+                : App.notice == Notice.autostart-refused ? @tr("Windows did not allow this change")
+                : App.notice == Notice.file-unreadable ? @tr("This file could not be opened. Nothing was changed.")
+                : App.notice == Notice.file-damaged ? @tr("This file is damaged or does not come from YuList. Nothing was changed.")
+                : App.notice == Notice.file-too-new ? @tr("This file comes from a newer YuList. Nothing was changed.")
                 : App.notice == Notice.backup-failed ? @tr("Today's backup could not be written")
                 : @tr("The change could not be saved");
-            color: App.notice == Notice.task-deleted ? Theme.text : Theme.warning;
+            color: root.good ? Theme.text : Theme.warning;
             vertical-alignment: center;
-            overflow: elide;
+            wrap: word-wrap;
             accessible-role: none;
         }
         VerticalLayout {

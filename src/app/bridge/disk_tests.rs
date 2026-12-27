@@ -4,9 +4,10 @@ use i_slint_backend_testing::{self as testing, AccessibleRole};
 use slint::ComponentHandle;
 use slint::platform::{Key, WindowEvent};
 
-use super::{App, Ui, build};
+use super::{App, Link, Theme, Ui, build, build_with};
 use crate::app::AppState;
 use crate::domain::Task;
+use crate::platform::{autostart, system};
 use crate::store::{self, FirstDay, Settings, Store, ThemeChoice, disk};
 
 #[allow(dead_code)]
@@ -245,4 +246,194 @@ fn undo_is_offered_only_when_it_works() {
     for vanish in [false, true] {
         assert!((0..50).any(|writes| delete_failing_after(writes, vanish)));
     }
+}
+
+fn open_settings(ui: &Ui, section: &str) {
+    press_with(ui, Key::Control, ',');
+    click(&one(ui, section));
+}
+
+/// Clicks the button or switch with this label; the row has it as text as well.
+fn use_control(ui: &Ui, role: AccessibleRole, label: &str) {
+    let found = by_role(ui, role).into_iter().find(|element| {
+        let name = element.accessible_label();
+        name.is_some_and(|name| name == label)
+    });
+    found.unwrap().invoke_accessible_default_action();
+}
+
+#[test]
+fn a_setting_that_cannot_be_saved_goes_back() {
+    let (dir, ui) = start(&["a"]);
+    let theme = ui.window().global::<Theme>();
+    let chosen = |label: &str| one(&ui, label).accessible_checked();
+    open_settings(&ui, "Appearance");
+    disk::fail_after(0);
+    use_control(&ui, AccessibleRole::RadioButton, "Dark");
+    assert!(shown(&ui, NOT_SAVED));
+    assert_eq!(chosen("Dark"), Some(false));
+    assert_eq!(chosen("Light"), Some(true));
+    assert!(!theme.get_dark());
+
+    // The disk works again.
+    use_control(&ui, AccessibleRole::RadioButton, "Dark");
+    assert!(!shown(&ui, NOT_SAVED));
+    assert_eq!(chosen("Dark"), Some(true));
+    assert!(theme.get_dark());
+    drop(ui);
+    let stored = Store::open(dir.path()).unwrap().settings().unwrap();
+    assert_eq!(stored.theme, ThemeChoice::Dark);
+}
+
+#[test]
+fn autostart_follows_what_is_stored_when_saving_fails() {
+    testing::init_no_event_loop();
+    let run = format!("YuList-test-disk-{}", std::process::id());
+    struct Remove<'a>(&'a str);
+    impl Drop for Remove<'_> {
+        fn drop(&mut self) {
+            let _ = autostart::set(self.0, None);
+        }
+    }
+    let _remove = Remove(&run);
+    // The disk breaks at each write in turn; after the last ones the change is stored.
+    let held_out = |writes: u32| {
+        let dir = tempfile::tempdir().unwrap();
+        seed(dir.path(), english(), &[]);
+        let ui = build_with(dir.path(), Some(&run)).unwrap();
+        ui.window().show().unwrap();
+        open_settings(&ui, "General");
+        let label = "Open when Windows starts";
+        disk::fail_after(writes);
+        use_control(&ui, AccessibleRole::Switch, label);
+        let held_out = disk::still_waiting();
+        let switch = by_role(&ui, AccessibleRole::Switch).remove(0);
+        drop(ui.bridge.state.take());
+        let stored = Store::open(dir.path()).unwrap().settings().unwrap();
+        assert_eq!(switch.accessible_checked(), Some(stored.autostart));
+        assert_eq!(autostart::get(&run).is_some(), stored.autostart);
+        autostart::set(&run, None).unwrap();
+        held_out
+    };
+    assert!(!held_out(0));
+    assert!((1..50).any(held_out));
+}
+
+/// Replaces all tasks on a disk that breaks after some writes, then tries to undo the deletion
+/// made before that. Returns whether the disk held out.
+fn replace_failing_after(writes: u32, replace: &dyn Fn(&Ui), new: &[&str]) -> bool {
+    let dir = tempfile::tempdir().unwrap();
+    seed(dir.path(), english(), &["a", "b"]);
+    let store = Store::open(dir.path()).unwrap();
+    store::export(&store, &dir.path().join("two.json")).unwrap();
+    store::daily_backup(&store, dir.path(), today()).unwrap();
+    drop(store);
+    let ui = open(dir.path());
+    press(&ui, Key::DownArrow);
+    press(&ui, Key::Delete);
+    assert_eq!(rows(&ui), ["b"]);
+
+    open_settings(&ui, "Data");
+    replace(&ui);
+    disk::fail_after(writes);
+    // The question puts the keyboard on "Cancel"; the other button follows.
+    press(&ui, Key::Tab);
+    press(&ui, Key::Return);
+    let held_out = disk::still_waiting();
+    assert_eq!(shown(&ui, NOT_SAVED), !held_out, "write {writes}");
+    press(&ui, Key::Escape);
+    let after = rows(&ui);
+    assert!(
+        after == new || !held_out && after == ["b"],
+        "write {writes}: {after:?}"
+    );
+    press_with(&ui, Key::Control, 'z');
+    assert_eq!(rows(&ui), after, "write {writes}: undo mixed old and new");
+    let stored: Vec<String> = saved(dir.path(), ui).into_iter().map(|t| t.title).collect();
+    assert_eq!(stored, after, "write {writes}");
+    held_out
+}
+
+#[test]
+fn undo_never_reaches_over_replaced_tasks_even_after_a_failed_write() {
+    testing::init_no_event_loop();
+    let delete_all = |ui: &Ui| use_control(ui, AccessibleRole::Button, "Delete all tasks");
+    let import = |ui: &Ui| ui.offer_import(&ui.bridge.dir.join("two.json"));
+    let restore = |ui: &Ui| ui.bridge.offer_restore(0);
+    let sweep = |replace: &dyn Fn(&Ui), new: &[&str]| {
+        assert!((0..200).any(|writes| replace_failing_after(writes, replace, new)));
+    };
+    sweep(&delete_all, &[]);
+    sweep(&import, &["a", "b"]);
+    sweep(&restore, &["a", "b"]);
+}
+
+#[test]
+fn text_that_cannot_be_saved_stops_a_replacement() {
+    let (dir, ui) = start(&["a"]);
+    type_note(&ui, "typed text");
+    open_settings(&ui, "Data");
+    use_control(&ui, AccessibleRole::Button, "Delete all tasks");
+    // Text that is only now unsaved, as if saving it had failed before.
+    let app = ui.window().global::<App>();
+    app.set_detail_note("more text".into());
+    disk::fail_after(0);
+    press(&ui, Key::Tab);
+    press(&ui, Key::Return);
+    assert!(shown(&ui, NOT_SAVED));
+    assert_eq!(field(&ui, "Note"), "more text");
+    assert!(store::backups(dir.path()).is_empty());
+    assert_eq!(saved(dir.path(), ui).len(), 1);
+}
+
+#[test]
+fn a_disk_that_goes_away_in_the_settings_shows_the_problem_and_comes_back() {
+    let (_dir, ui) = start(&["a"]);
+    open_settings(&ui, "Data");
+    use_control(&ui, AccessibleRole::Button, "Delete all tasks");
+    disk::set_gone(true);
+    press(&ui, Key::Tab);
+    press(&ui, Key::Return);
+    assert!(shown(&ui, "Your task file could not be opened"));
+    assert!(!shown(&ui, "Delete all tasks?"));
+    disk::set_gone(false);
+    click(&one(&ui, "Try again"));
+    assert!(shown(&ui, "Back"));
+    press(&ui, Key::Escape);
+    assert_eq!(rows(&ui), ["a"]);
+}
+
+#[test]
+fn a_theme_that_follows_windows_changes_with_it() {
+    let (_dir, ui) = start(&[]);
+    let theme = ui.window().global::<Theme>();
+    assert!(!ui.bridge.theme_timer.running(), "building starts no timer");
+    ui.bridge.watch_theme();
+    // It is the light one.
+    assert!(!ui.bridge.theme_timer.running());
+    open_settings(&ui, "Appearance");
+    use_control(&ui, AccessibleRole::RadioButton, "Windows");
+    assert!(ui.bridge.theme_timer.running());
+    // As if Windows had changed since.
+    theme.set_dark(!system::dark_mode());
+    wait(std::time::Duration::from_millis(1900));
+    assert_ne!(theme.get_dark(), system::dark_mode());
+    wait(std::time::Duration::from_millis(200));
+    assert_eq!(theme.get_dark(), system::dark_mode());
+    use_control(&ui, AccessibleRole::RadioButton, "Dark");
+    assert!(!ui.bridge.theme_timer.running());
+}
+
+/// Only looked up: a test must not open the browser.
+#[test]
+fn links_lead_to_the_right_places() {
+    let (dir, ui) = start(&[]);
+    let target = |link| ui.bridge.target(link);
+    assert_eq!(target(Link::Folder), dir.path().to_string_lossy());
+    assert_eq!(target(Link::Source), "https://github.com/N4yun4/YuList");
+    assert_eq!(
+        target(Link::Releases),
+        "https://github.com/N4yun4/YuList/releases"
+    );
+    assert_eq!(target(Link::Slint), "https://slint.dev/");
 }

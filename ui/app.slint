@@ -1,5 +1,10 @@
 export enum View { day, settings }
-export enum Notice { none, task-deleted, save-failed, backup-failed }
+export enum Notice {
+    none,
+    task-deleted, tasks-exported, tasks-imported, tasks-restored, all-deleted,
+    save-failed, backup-failed, export-failed, open-failed, autostart-refused,
+    file-unreadable, file-damaged, file-too-new,
+}
 export enum TitleIssue { none, empty, too-long }
 /// Why there is no task list to show.
 export enum StartProblem { none, damaged, too-new, in-use, unreadable }
@@ -18,6 +23,8 @@ export struct CalendarDay {
 /// What Rust shows and what the user asks for.
 export global App {
     in-out property <View> view;
+    /// Stays in the day view if the open task holds text that cannot be saved.
+    callback open-settings();
     in property <StartProblem> problem;
     in property <bool> always-on-top;
     in property <string> ui-font: "Segoe UI";
@@ -48,6 +55,8 @@ export global App {
 
     // The message at the bottom
     in property <Notice> notice;
+    /// How many tasks it is about.
+    in property <int> notice-tasks;
     callback dismiss-notice();
 
     // The open task

@@ -5351,6 +5351,7 @@ version = "0.1.0"
 dependencies = [
  "i-slint-backend-testing",
  "jiff",
+ "raw-window-handle",
  "redb",
  "rfd",
  "serde",

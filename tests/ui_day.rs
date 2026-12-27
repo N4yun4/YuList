@@ -10,7 +10,7 @@ use i_slint_backend_testing::{self as testing, AccessibleRole, ElementHandle};
 use jiff::{Timestamp, ToSpan, ZonedDateTime};
 use slint::platform::{Key, PointerEventButton, WindowEvent};
 use slint::{ComponentHandle, LogicalPosition};
-use yulist::app::bridge::{App, Theme, Ui, build};
+use yulist::app::bridge::{App, Theme, Ui, View, build};
 use yulist::app::{AppState, locale};
 use yulist::domain::{Period, Task};
 use yulist::store::{self, Density, FirstDay, Settings, Store, ThemeChoice};
@@ -1015,7 +1015,8 @@ fn a_refused_close_shows_the_title_that_is_too_long() {
     press(&ui, Key::DownArrow);
     press(&ui, Key::Return);
     one(&ui, "Title").set_accessible_value("y".repeat(201));
-    click(&one(&ui, "Settings"));
+    // The app itself does not open the settings over such a title.
+    ui.window().global::<App>().set_view(View::Settings);
     wait(Duration::from_millis(20));
     assert!(!shown(&ui, TOO_LONG));
     send(&ui, WindowEvent::CloseRequested);

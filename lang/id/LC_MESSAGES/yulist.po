@@ -148,3 +148,309 @@ msgstr "Tidak ada yang diubah. Pastikan folder data bisa dibaca dan ditulis, lal
 
 msgid "Try again"
 msgstr "Coba lagi"
+
+msgid "Back"
+msgstr "Kembali"
+
+msgid "General"
+msgstr "Umum"
+
+msgid "Appearance"
+msgstr "Tampilan"
+
+msgid "Tasks"
+msgstr "Tugas"
+
+msgid "Data"
+msgstr "Data"
+
+msgid "Shortcuts"
+msgstr "Pintasan"
+
+msgid "About"
+msgstr "Tentang"
+
+msgid "Language"
+msgstr "Bahasa"
+
+msgid "Follow Windows"
+msgstr "Ikut Windows"
+
+msgid "First day of the week"
+msgstr "Hari pertama pekan"
+
+msgid "Monday"
+msgstr "Senin"
+
+msgid "Sunday"
+msgstr "Minggu"
+
+msgid "Saturday"
+msgstr "Sabtu"
+
+msgid "A new day starts at"
+msgstr "Hari baru dimulai pukul"
+
+msgid "For late nights: until then, today is still the day before."
+msgstr "Untuk yang sering begadang: sebelum jam ini, aplikasi masih menganggapnya hari kemarin."
+
+msgid "Open when Windows starts"
+msgstr "Buka saat Windows menyala"
+
+msgid "Keep on top of other windows"
+msgstr "Selalu di atas jendela lain"
+
+msgid "Theme"
+msgstr "Tema"
+
+msgid "Windows"
+msgstr "Windows"
+
+msgid "Light"
+msgstr "Terang"
+
+msgid "Dark"
+msgstr "Gelap"
+
+msgid "Accent colour"
+msgstr "Warna aksen"
+
+msgid "Green"
+msgstr "Hijau"
+
+msgid "Blue"
+msgstr "Biru"
+
+msgid "Purple"
+msgstr "Ungu"
+
+msgid "Orange"
+msgstr "Oranye"
+
+msgid "Pink"
+msgstr "Merah muda"
+
+msgid "Gray"
+msgstr "Abu"
+
+msgid "Text size"
+msgstr "Ukuran teks"
+
+msgid "Small"
+msgstr "Kecil"
+
+msgid "Normal"
+msgstr "Normal"
+
+msgid "Large"
+msgstr "Besar"
+
+msgid "List density"
+msgstr "Kerapatan daftar"
+
+msgid "Comfortable"
+msgstr "Nyaman"
+
+msgid "Compact"
+msgstr "Rapat"
+
+msgid "Animations"
+msgstr "Animasi"
+
+msgid "If animation effects are off in Windows, “On” changes nothing."
+msgstr "Kalau efek animasi di Windows mati, pilihan “Nyala” tidak berpengaruh."
+
+msgid "On"
+msgstr "Nyala"
+
+msgid "Off"
+msgstr "Mati"
+
+msgid "New tasks go to the"
+msgstr "Tugas baru masuk ke"
+
+msgid "Bottom"
+msgstr "Bawah"
+
+msgid "Top"
+msgstr "Atas"
+
+msgid "Move done tasks to the bottom"
+msgstr "Tugas selesai turun ke bawah"
+
+msgid "Hide done tasks"
+msgstr "Sembunyikan tugas selesai"
+
+msgid "They are not deleted and still count in “3 of 5 done”."
+msgstr "Tidak dihapus, dan tetap dihitung di “3 dari 5 selesai”."
+
+msgid "Data folder"
+msgstr "Folder data"
+
+msgid "Open folder"
+msgstr "Buka folder"
+
+msgid "Export tasks"
+msgstr "Ekspor tugas"
+
+msgid "Saves all tasks in a file that YuList can import again, here or on another computer."
+msgstr "Menyimpan semua tugas ke satu berkas yang bisa diimpor lagi, di sini atau di komputer lain."
+
+msgid "Export"
+msgstr "Ekspor"
+
+msgid "Import tasks"
+msgstr "Impor tugas"
+
+msgid "Replaces all current tasks with those in the file."
+msgstr "Mengganti semua tugas sekarang dengan isi berkas."
+
+msgid "Import"
+msgstr "Impor"
+
+msgid "Backups"
+msgstr "Cadangan"
+
+msgid "Made by itself once a day, and before all tasks are replaced or deleted. The last 7 daily ones are kept."
+msgstr "Dibuat otomatis sekali sehari, juga sebelum semua tugas diganti atau dihapus. Cadangan harian disimpan 7 yang terakhir."
+
+msgid "There are no backups yet"
+msgstr "Belum ada cadangan"
+
+msgid "{n} task"
+msgid_plural "{n} tasks"
+msgstr[0] "{n} tugas"
+
+msgid "Daily"
+msgstr "Harian"
+
+msgid "Before replacing, {}"
+msgstr "Sebelum diganti, {}"
+
+msgid "Before deleting all, {}"
+msgstr "Sebelum dihapus semua, {}"
+
+msgid "Restore"
+msgstr "Pulihkan"
+
+msgid "Delete all tasks"
+msgstr "Hapus semua tugas"
+
+msgid "A backup is made first."
+msgstr "Cadangan dibuat lebih dulu."
+
+msgid "Delete all"
+msgstr "Hapus semua"
+
+msgid "Go to today"
+msgstr "Ke hari ini"
+
+msgid "Task above"
+msgstr "Tugas di atasnya"
+
+msgid "Task below"
+msgstr "Tugas di bawahnya"
+
+msgid "Mark as done"
+msgstr "Tandai selesai"
+
+msgctxt "key"
+msgid "Space"
+msgstr "Spasi"
+
+msgid "Open the details of a task"
+msgstr "Buka rincian tugas"
+
+msgid "Undo the last change"
+msgstr "Urungkan perubahan terakhir"
+
+msgid "Close or go back"
+msgstr "Tutup atau kembali"
+
+msgid "Version {}"
+msgstr "Versi {}"
+
+msgid "Source code"
+msgstr "Kode sumber"
+
+msgid "New versions"
+msgstr "Versi baru"
+
+msgid "YuList never goes online by itself. Look here for updates."
+msgstr "YuList tidak pernah online sendiri. Cek versi terbaru di sini."
+
+msgid "Reset settings"
+msgstr "Kembalikan setelan awal"
+
+msgid "Your tasks stay as they are."
+msgstr "Tugasmu tidak berubah."
+
+msgid "Reset"
+msgstr "Kembalikan"
+
+msgid "Cancel"
+msgstr "Batal"
+
+msgid "Delete all tasks?"
+msgstr "Hapus semua tugas?"
+
+msgid "Reset all settings?"
+msgstr "Kembalikan semua setelan?"
+
+msgid "Replace all tasks?"
+msgstr "Ganti semua tugas?"
+
+msgid "{0} has {n} task. It takes the place of all your current tasks."
+msgid_plural "{0} has {n} tasks. They take the place of all your current tasks."
+msgstr[0] "{0} berisi {n} tugas, yang akan menggantikan semua tugasmu sekarang."
+
+msgid "The backup from {0} has {n} task. It takes the place of all your current tasks."
+msgid_plural "The backup from {0} has {n} tasks. They take the place of all your current tasks."
+msgstr[0] "Cadangan dari {0} berisi {n} tugas, yang akan menggantikan semua tugasmu sekarang."
+
+msgid "{n} task is deleted, on every day. Your settings stay."
+msgid_plural "All {n} tasks are deleted, on every day. Your settings stay."
+msgstr[0] "Semua {n} tugas di semua tanggal akan dihapus. Setelanmu tetap."
+
+msgid "Every setting goes back to how it was at first, the language too. Your tasks stay."
+msgstr "Semua setelan kembali seperti semula, termasuk bahasa. Tugasmu tidak berubah."
+
+msgid "A backup is made first. You find it in the list of backups."
+msgstr "Cadangan dibuat lebih dulu dan bisa kamu temukan di daftar cadangan."
+
+msgid "Replace"
+msgstr "Ganti"
+
+msgid "{n} task exported"
+msgid_plural "{n} tasks exported"
+msgstr[0] "{n} tugas diekspor"
+
+msgid "{n} task imported"
+msgid_plural "{n} tasks imported"
+msgstr[0] "{n} tugas diimpor"
+
+msgid "{n} task restored"
+msgid_plural "{n} tasks restored"
+msgstr[0] "{n} tugas dipulihkan"
+
+msgid "{n} task deleted"
+msgid_plural "{n} tasks deleted"
+msgstr[0] "{n} tugas dihapus"
+
+msgid "The file could not be written"
+msgstr "Berkas tidak bisa ditulis"
+
+msgid "Windows could not open this"
+msgstr "Windows tidak bisa membukanya"
+
+msgid "Windows did not allow this change"
+msgstr "Windows tidak mengizinkan perubahan ini"
+
+msgid "This file could not be opened. Nothing was changed."
+msgstr "Berkas ini tidak bisa dibuka. Tidak ada yang diubah."
+
+msgid "This file is damaged or does not come from YuList. Nothing was changed."
+msgstr "Berkas ini rusak atau bukan dari YuList. Tidak ada yang diubah."
+
+msgid "This file comes from a newer YuList. Nothing was changed."
+msgstr "Berkas ini dari YuList yang lebih baru. Tidak ada yang diubah."

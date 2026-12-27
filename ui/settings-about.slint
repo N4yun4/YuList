@@ -1,0 +1,116 @@
+import { AboutSlint } from "std-widgets.slint";
+import { Pressable, TextButton } from "components.slint";
+import { AskButton, SettingRow } from "controls.slint";
+import { Link, Prefs, Question } from "prefs.slint";
+import { Theme } from "theme.slint";
+
+struct Shortcut { action: string, first: string, second: string }
+
+component Key inherits Rectangle {
+    in property <string> text;
+    min-width: self.height;
+    height: 24px * Theme.scale;
+    border-width: 1px;
+    border-color: Theme.line;
+    border-radius: 4px;
+    background: Theme.surface;
+    HorizontalLayout {
+        padding-left: 7px;
+        padding-right: 7px;
+        Text {
+            text: root.text;
+            color: Theme.text;
+            font-size: Theme.small-size;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            accessible-role: none;
+        }
+    }
+}
+
+/// Every shortcut that works in this version.
+export component ShortcutsPage inherits VerticalLayout {
+    property <[Shortcut]> shortcuts: [
+        { action: @tr("Add task"), first: "Ctrl", second: "N" },
+        { action: @tr("Go to today"), first: "Ctrl", second: "T" },
+        { action: @tr("Previous day"), first: "Alt", second: "←" },
+        { action: @tr("Next day"), first: "Alt", second: "→" },
+        { action: @tr("Task above"), first: "↑", second: "" },
+        { action: @tr("Task below"), first: "↓", second: "" },
+        { action: @tr("Mark as done"), first: @tr("key" => "Space"), second: "" },
+        { action: @tr("Open the details of a task"), first: "Enter", second: "" },
+        { action: @tr("Task menu"), first: "Shift", second: "F10" },
+        { action: @tr("Delete task"), first: "Delete", second: "" },
+        { action: @tr("Undo the last change"), first: "Ctrl", second: "Z" },
+        { action: @tr("Settings"), first: "Ctrl", second: "," },
+        { action: @tr("Close or go back"), first: "Esc", second: "" },
+    ];
+    for shortcut[i] in root.shortcuts: SettingRow {
+        first: i == 0;
+        label: shortcut.action;
+        dense: true;
+        accessible-role: AccessibleRole.text;
+        accessible-label: shortcut.action;
+        accessible-value: shortcut.second == "" ? shortcut.first : shortcut.first + "+" + shortcut.second;
+        Key { text: shortcut.first; }
+        if shortcut.second != "": Key { text: shortcut.second; }
+    }
+}
+
+export component AboutPage inherits VerticalLayout {
+    SettingRow {
+        first: true;
+        label: "YuList";
+        hint: @tr("Version {}", Prefs.version);
+    }
+    source := SettingRow {
+        label: @tr("Source code");
+        hint: "github.com/N4yun4/YuList";
+        TextButton {
+            label: @tr("Open");
+            accessible-label: self.label + ": " + source.label;
+            clicked => { Prefs.open(Link.source); }
+        }
+    }
+    releases := SettingRow {
+        label: @tr("New versions");
+        hint: @tr("YuList never goes online by itself. Look here for updates.");
+        TextButton {
+            label: @tr("Open");
+            accessible-label: self.label + ": " + releases.label;
+            clicked => { Prefs.open(Link.releases); }
+        }
+    }
+    reset := SettingRow {
+        label: @tr("Reset settings");
+        hint: @tr("Your tasks stay as they are.");
+        AskButton {
+            label: @tr("Reset");
+            accessible-label: reset.label;
+            asking: Prefs.question == Question.reset;
+            ask => { Prefs.reset(); }
+        }
+    }
+    Rectangle {
+        height: 1px;
+        background: Theme.line;
+    }
+    Rectangle {
+        height: logo.height + 12px;
+        logo := Rectangle {
+            // The widget keeps 12 px of space around its picture.
+            x: -12px;
+            y: 12px;
+            width: 128px;
+            height: about-slint.min-height;
+            about-slint := AboutSlint { }
+            // In front, for the keyboard and so that the link opens like the others.
+            Pressable {
+                width: 100%;
+                height: 100%;
+                label: "Made with Slint";
+                clicked => { Prefs.open(Link.slint); }
+            }
+        }
+    }
+}

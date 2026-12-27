@@ -6,6 +6,7 @@ export global Icons {
     out property <string> close: "M4 4 L12 12 M12 4 L4 12";
     out property <string> left: "M10 3.5 L5.5 8 L10 12.5";
     out property <string> right: "M6 3.5 L10.5 8 L6 12.5";
+    out property <string> down: "M4 6 L8 10 L12 6";
     out property <string> check: "M3.5 8.5 L6.5 11.5 L12.5 5";
     out property <string> grip: "M4 6 H12 M4 10 H12";
     out property <string> more: "M2.9 8 a0.6 0.6 0 1 0 1.2 0 a0.6 0.6 0 1 0 -1.2 0 M7.4 8 a0.6 0.6 0 1 0 1.2 0 a0.6 0.6 0 1 0 -1.2 0 M11.9 8 a0.6 0.6 0 1 0 1.2 0 a0.6 0.6 0 1 0 -1.2 0";
@@ -35,7 +36,7 @@ export component FocusRing inherits Rectangle {
     border-radius: Theme.radius;
 }
 
-component Tip inherits Rectangle {
+export component Tip inherits Rectangle {
     in property <string> text;
     background: Theme.text;
     border-radius: 4px;
@@ -58,6 +59,10 @@ export component Pressable inherits Rectangle {
     in property <string> label;
     in property <bool> enabled: true;
     in property <bool> tab-stop: true;
+    /// The arrow down opens it too.
+    in property <bool> opens-down;
+    /// How far the focus ring stands out at the sides.
+    in property <length> ring-gap;
     out property <bool> has-focus: scope.has-focus;
     out property <bool> has-hover: touch.has-hover;
     callback clicked();
@@ -81,7 +86,8 @@ export component Pressable inherits Rectangle {
         focus-on-click: false;
         focus-on-tab-navigation: root.tab-stop;
         key-pressed(event) => {
-            if (event.text == Key.Return || event.text == Key.Space) {
+            if (event.text == Key.Return || event.text == Key.Space
+                || (root.opens-down && event.text == Key.DownArrow)) {
                 root.clicked();
                 return accept;
             }
@@ -89,7 +95,11 @@ export component Pressable inherits Rectangle {
         }
     }
     @children
-    if scope.has-focus: FocusRing { border-radius: root.border-radius; }
+    if scope.has-focus: FocusRing {
+        x: -root.ring-gap;
+        width: root.width + 2 * root.ring-gap;
+        border-radius: root.border-radius;
+    }
 }
 
 export component IconButton inherits Pressable {
@@ -106,25 +116,38 @@ export component IconButton inherits Pressable {
 
 export component TextButton inherits Pressable {
     in property <bool> primary;
+    /// It removes something: the colour for what needs attention, as there is no red here.
+    in property <bool> danger;
+    property <color> strong: root.danger ? Theme.warning : Theme.accent;
     horizontal-stretch: 0;
     height: Theme.control-height;
     border-width: root.primary ? 0px : 1px;
     border-color: Theme.line;
     background: root.primary
-        ? (self.has-hover ? Theme.accent.with-alpha(0.88) : Theme.accent)
+        ? (self.has-hover ? root.strong.with-alpha(0.88) : root.strong)
         : self.has-hover ? Theme.hover : Theme.bg;
     HorizontalLayout {
         padding-left: 14px;
         padding-right: 14px;
         Text {
             text: root.label;
-            color: root.primary ? Theme.on-accent : Theme.text;
+            color: root.primary ? Theme.on-accent : root.danger ? Theme.warning : Theme.text;
             font-weight: root.primary ? 600 : 400;
             vertical-alignment: center;
             horizontal-alignment: center;
             overflow: elide;
             accessible-role: none;
         }
+    }
+    // Sets the focus ring off from a filled button.
+    if root.primary && root.has-focus: Rectangle {
+        x: 2px;
+        y: 2px;
+        width: root.width - 4px;
+        height: root.height - 4px;
+        border-width: 2px;
+        border-color: Theme.bg;
+        border-radius: Theme.radius - 2px;
     }
 }
 

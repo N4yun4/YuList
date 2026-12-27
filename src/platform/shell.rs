@@ -8,6 +8,7 @@ use windows_sys::Win32::UI::Shell::ShellExecuteW;
 use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 
 use super::wide;
+use super::window::Owner;
 
 /// Opens an existing folder or an `https://` link. Anything else is `InvalidInput`,
 /// so that stored or imported text can never start a program.
@@ -59,18 +60,23 @@ fn folder(target: &str) -> io::Result<OsString> {
     Ok(folder)
 }
 
-fn json_dialog() -> rfd::FileDialog {
-    rfd::FileDialog::new().add_filter("JSON", &["json"])
+/// With an owner the dialog stays in front of it, even of one that is always on top.
+fn json_dialog(owner: Option<Owner>) -> rfd::FileDialog {
+    let dialog = rfd::FileDialog::new().add_filter("JSON", &["json"]);
+    match owner {
+        Some(owner) => dialog.set_parent(&owner),
+        None => dialog,
+    }
 }
 
 /// Blocks until the user answers: call from a worker thread.
-pub fn pick_save(default_name: &str) -> Option<PathBuf> {
-    json_dialog().set_file_name(default_name).save_file()
+pub fn pick_save(default_name: &str, owner: Option<Owner>) -> Option<PathBuf> {
+    json_dialog(owner).set_file_name(default_name).save_file()
 }
 
 /// Blocks until the user answers: call from a worker thread.
-pub fn pick_open() -> Option<PathBuf> {
-    json_dialog().pick_file()
+pub fn pick_open(owner: Option<Owner>) -> Option<PathBuf> {
+    json_dialog(owner).pick_file()
 }
 
 fn is_local_drive(path: &Path) -> bool {

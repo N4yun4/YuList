@@ -1,10 +1,18 @@
 //! What Slint does not offer for the app window.
 
+use std::num::NonZeroIsize;
+
+use raw_window_handle::{
+    DisplayHandle, HandleError, HasDisplayHandle, HasWindowHandle, RawWindowHandle,
+    Win32WindowHandle, WindowHandle,
+};
 use windows_sys::Win32::Foundation::{HWND, LPARAM, RECT};
 use windows_sys::Win32::Graphics::Dwm::{DWMWA_USE_IMMERSIVE_DARK_MODE, DwmSetWindowAttribute};
 use windows_sys::Win32::Graphics::Gdi::{MONITOR_DEFAULTTONULL, MonitorFromRect};
 use windows_sys::Win32::System::Threading::GetCurrentThreadId;
-use windows_sys::Win32::UI::WindowsAndMessaging::EnumThreadWindows;
+use windows_sys::Win32::UI::WindowsAndMessaging::{
+    EnumThreadWindows, GWL_STYLE, GetWindowLongW, IsWindowVisible, WS_CAPTION,
+};
 use windows_sys::core::BOOL;
 
 /// Height of the strip a window is dragged by, in physical pixels.
@@ -24,6 +32,51 @@ pub fn is_reachable(x: i32, y: i32, width: u32) -> bool {
     };
     // SAFETY: `bar` is a valid rectangle that outlives the call.
     !unsafe { MonitorFromRect(&bar, MONITOR_DEFAULTTONULL) }.is_null()
+}
+
+/// The app window, for a dialog that belongs to it. A handle is only a number, so it can go to
+/// the thread that shows the dialog.
+#[derive(Clone, Copy)]
+pub struct Owner(NonZeroIsize);
+
+impl HasWindowHandle for Owner {
+    fn window_handle(&self) -> Result<WindowHandle<'_>, HandleError> {
+        let handle = RawWindowHandle::Win32(Win32WindowHandle::new(self.0));
+        // SAFETY: Windows checks the handle whenever it is used, and refuses one that is gone.
+        Ok(unsafe { WindowHandle::borrow_raw(handle) })
+    }
+}
+
+impl HasDisplayHandle for Owner {
+    fn display_handle(&self) -> Result<DisplayHandle<'_>, HandleError> {
+        Ok(DisplayHandle::windows())
+    }
+}
+
+/// The window of this thread with a title bar. The event loop has one more that counts as visible.
+pub fn main_window() -> Option<Owner> {
+    let mut found: HWND = std::ptr::null_mut();
+    // SAFETY: the callback only uses the pointer during this call, while `found` is alive.
+    unsafe {
+        EnumThreadWindows(
+            GetCurrentThreadId(),
+            Some(first_with_title_bar),
+            &raw mut found as LPARAM,
+        )
+    };
+    NonZeroIsize::new(found as isize).map(Owner)
+}
+
+unsafe extern "system" fn first_with_title_bar(window: HWND, found: LPARAM) -> BOOL {
+    // SAFETY: `found` is the variable that `main_window` passed to EnumThreadWindows.
+    unsafe {
+        let style = GetWindowLongW(window, GWL_STYLE) as u32;
+        if IsWindowVisible(window) == 0 || style & WS_CAPTION != WS_CAPTION {
+            return 1;
+        }
+        *(found as *mut HWND) = window;
+    }
+    0
 }
 
 /// Colours the title bars of this thread's windows. Without it they follow Windows,

@@ -1,0 +1,271 @@
+import { App, View } from "app.slint";
+import { Icon, Icons, NavItem, Pressable, ScrollBar } from "components.slint";
+import { ConfirmDialog, Segmented, Select, SettingRow, Swatches, Toggle } from "controls.slint";
+import { Prefs, Question, Section, Setting } from "prefs.slint";
+import { AboutPage, ShortcutsPage } from "settings-about.slint";
+import { DataPage } from "settings-data.slint";
+import { Theme } from "theme.slint";
+
+component BackItem inherits Pressable {
+    height: 36px * Theme.scale;
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 8px;
+        spacing: 8px;
+        VerticalLayout {
+            alignment: center;
+            Icon { commands: Icons.left; }
+        }
+        Text {
+            horizontal-stretch: 1;
+            text: root.label;
+            color: Theme.muted;
+            vertical-alignment: center;
+            overflow: elide;
+            accessible-role: none;
+        }
+    }
+}
+
+/// The sections, in the place of the sidebar.
+export component SettingsNav inherits Rectangle {
+    /// Another section was chosen with the mouse. What had the keyboard may be gone.
+    callback focus-lost();
+    background: Theme.surface;
+    accessible-role: tab-list;
+    VerticalLayout {
+        padding: 12px;
+        padding-top: 20px;
+        spacing: 4px;
+        BackItem {
+            label: @tr("Back");
+            clicked => { App.view = View.day; }
+        }
+        Rectangle { height: 8px; }
+        for item in [
+            { section: Section.general, label: @tr("General") },
+            { section: Section.appearance, label: @tr("Appearance") },
+            { section: Section.tasks, label: @tr("Tasks") },
+            { section: Section.data, label: @tr("Data") },
+            { section: Section.shortcuts, label: @tr("Shortcuts") },
+            { section: Section.about, label: @tr("About") },
+        ]: NavItem {
+            label: item.label;
+            active: Prefs.section == item.section;
+            clicked => {
+                Prefs.show-section(item.section);
+                if (!self.has-focus) { root.focus-lost(); }
+            }
+        }
+        Rectangle { vertical-stretch: 1; }
+    }
+}
+
+component GeneralPage inherits VerticalLayout {
+    language := SettingRow {
+        first: true;
+        label: @tr("Language");
+        Select {
+            label: language.label;
+            lead: @tr("Follow Windows");
+            options: Prefs.languages;
+            current: Prefs.now.language;
+            chosen(option) => { Prefs.choose(Setting.language, option); }
+        }
+    }
+    first-day := SettingRow {
+        label: @tr("First day of the week");
+        Select {
+            label: first-day.label;
+            options: [@tr("Follow Windows"), @tr("Monday"), @tr("Sunday"), @tr("Saturday")];
+            current: Prefs.now.first-day;
+            chosen(option) => { Prefs.choose(Setting.first-day, option); }
+        }
+    }
+    day-start := SettingRow {
+        label: @tr("A new day starts at");
+        hint: @tr("For late nights: until then, today is still the day before.");
+        Select {
+            label: day-start.label;
+            options: Prefs.hours;
+            current: Prefs.now.day-start;
+            chosen(option) => { Prefs.choose(Setting.day-start, option); }
+        }
+    }
+    autostart := SettingRow {
+        label: @tr("Open when Windows starts");
+        Toggle {
+            label: autostart.label;
+            on: Prefs.now.autostart;
+            clicked => { Prefs.choose(Setting.autostart, self.on ? 0 : 1); }
+        }
+    }
+    on-top := SettingRow {
+        label: @tr("Keep on top of other windows");
+        Toggle {
+            label: on-top.label;
+            on: Prefs.now.always-on-top;
+            clicked => { Prefs.choose(Setting.always-on-top, self.on ? 0 : 1); }
+        }
+    }
+}
+
+component AppearancePage inherits VerticalLayout {
+    theme := SettingRow {
+        first: true;
+        label: @tr("Theme");
+        Segmented {
+            label: theme.label;
+            options: [@tr("Windows"), @tr("Light"), @tr("Dark")];
+            current: Prefs.now.theme;
+            chosen(option) => { Prefs.choose(Setting.theme, option); }
+        }
+    }
+    accent := SettingRow {
+        label: @tr("Accent colour");
+        Swatches {
+            label: accent.label;
+            current: Prefs.now.accent;
+            chosen(option) => { Prefs.choose(Setting.accent, option); }
+        }
+    }
+    text-size := SettingRow {
+        label: @tr("Text size");
+        Segmented {
+            label: text-size.label;
+            options: [@tr("Small"), @tr("Normal"), @tr("Large")];
+            current: Prefs.now.text-size;
+            chosen(option) => { Prefs.choose(Setting.text-size, option); }
+        }
+    }
+    density := SettingRow {
+        label: @tr("List density");
+        Segmented {
+            label: density.label;
+            options: [@tr("Comfortable"), @tr("Compact")];
+            current: Prefs.now.density;
+            chosen(option) => { Prefs.choose(Setting.density, option); }
+        }
+    }
+    motion := SettingRow {
+        label: @tr("Animations");
+        hint: @tr("If animation effects are off in Windows, “On” changes nothing.");
+        Segmented {
+            label: motion.label;
+            options: [@tr("Windows"), @tr("On"), @tr("Off")];
+            current: Prefs.now.motion;
+            chosen(option) => { Prefs.choose(Setting.motion, option); }
+        }
+    }
+}
+
+component TasksPage inherits VerticalLayout {
+    new-task := SettingRow {
+        first: true;
+        label: @tr("New tasks go to the");
+        Segmented {
+            label: new-task.label;
+            options: [@tr("Bottom"), @tr("Top")];
+            current: Prefs.now.new-task;
+            chosen(option) => { Prefs.choose(Setting.new-task, option); }
+        }
+    }
+    done-to-bottom := SettingRow {
+        label: @tr("Move done tasks to the bottom");
+        Toggle {
+            label: done-to-bottom.label;
+            on: Prefs.now.done-to-bottom;
+            clicked => { Prefs.choose(Setting.done-to-bottom, self.on ? 0 : 1); }
+        }
+    }
+    hide-done := SettingRow {
+        label: @tr("Hide done tasks");
+        hint: @tr("They are not deleted and still count in “3 of 5 done”.");
+        Toggle {
+            label: hide-done.label;
+            on: Prefs.now.hide-done;
+            clicked => { Prefs.choose(Setting.hide-done, self.on ? 0 : 1); }
+        }
+    }
+}
+
+/// The title of the section and, below it, what scrolls when it does not fit.
+export component SettingsView inherits Rectangle {
+    in property <bool> open;
+    visible: root.open;
+    public function scroll(by: length) {
+        area.content-y = clamp(area.content-y + by, min(0px, area.height - area.content-height), 0px);
+    }
+    public function page-height() -> length {
+        return area.height - 40px;
+    }
+    property <Section> section: Prefs.section;
+    changed section => { area.content-y = 0px; }
+
+    Text {
+        x: 32px;
+        y: 26px;
+        width: parent.width - 64px;
+        text: Prefs.section == Section.general ? @tr("General")
+            : Prefs.section == Section.appearance ? @tr("Appearance")
+            : Prefs.section == Section.tasks ? @tr("Tasks")
+            : Prefs.section == Section.data ? @tr("Data")
+            : Prefs.section == Section.shortcuts ? @tr("Shortcuts")
+            : @tr("About");
+        color: Theme.text;
+        font-size: Theme.title-size;
+        font-weight: 600;
+        overflow: elide;
+    }
+    hover-watch := TouchArea {
+        y: 26px + 40px * Theme.scale;
+        height: parent.height - self.y;
+        area := Flickable {
+            mouse-drag-pan-enabled: false;
+            content-width: self.width;
+            content-height: page.preferred-height;
+            page := VerticalLayout {
+                // Lines that run across a wide screen are hard to follow.
+                width: min(area.width, 720px * Theme.scale + 64px);
+                padding-left: 32px;
+                padding-right: 32px;
+                padding-top: 4px;
+                padding-bottom: 32px;
+                if root.open && Prefs.section == Section.general: GeneralPage { }
+                if root.open && Prefs.section == Section.appearance: AppearancePage { }
+                if root.open && Prefs.section == Section.tasks: TasksPage { }
+                if root.open && Prefs.section == Section.data: DataPage { }
+                if root.open && Prefs.section == Section.shortcuts: ShortcutsPage { }
+                if root.open && Prefs.section == Section.about: AboutPage { }
+            }
+        }
+        ScrollBar {
+            x: parent.width - 18px;
+            y: 0;
+            height: 100%;
+            content-y <=> area.content-y;
+            content-height: area.content-height;
+            near: hover-watch.has-hover;
+        }
+    }
+}
+
+/// Asks before something that cannot simply be taken back.
+export component SettingsQuestion inherits ConfirmDialog {
+    title: Prefs.question == Question.delete-all ? @tr("Delete all tasks?")
+        : Prefs.question == Question.reset ? @tr("Reset all settings?")
+        : @tr("Replace all tasks?");
+    text: Prefs.question == Question.import
+            ? @tr("{0} has {n} task. It takes the place of all your current tasks." | "{0} has {n} tasks. They take the place of all your current tasks." % Prefs.question-tasks, Prefs.question-source)
+        : Prefs.question == Question.restore
+            ? @tr("The backup from {0} has {n} task. It takes the place of all your current tasks." | "The backup from {0} has {n} tasks. They take the place of all your current tasks." % Prefs.question-tasks, Prefs.question-source)
+        : Prefs.question == Question.delete-all
+            ? @tr("{n} task is deleted, on every day. Your settings stay." | "All {n} tasks are deleted, on every day. Your settings stay." % Prefs.question-tasks)
+        : @tr("Every setting goes back to how it was at first, the language too. Your tasks stay.");
+    more: Prefs.question == Question.reset ? ""
+        : @tr("A backup is made first. You find it in the list of backups.");
+    accept-label: Prefs.question == Question.delete-all ? @tr("Delete all")
+        : Prefs.question == Question.reset ? @tr("Reset")
+        : @tr("Replace");
+    danger: Prefs.question != Question.reset;
+}

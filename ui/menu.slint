@@ -1,7 +1,12 @@
+import { Icon, Icons } from "components.slint";
 import { Theme } from "theme.slint";
 
-component Entry inherits Rectangle {
+/// A line of a menu or of a list to choose from.
+export component Entry inherits Rectangle {
     in property <string> label;
+    in property <string> font-family <=> text.font-family;
+    /// The option in use now.
+    in property <bool> marked;
     in property <bool> enabled: true;
     in property <bool> current;
     callback clicked();
@@ -15,12 +20,21 @@ component Entry inherits Rectangle {
     accessible-action-default => { if (root.enabled) { root.clicked(); } }
     HorizontalLayout {
         padding-left: 10px;
-        padding-right: 24px;
-        Text {
+        padding-right: root.marked ? 8px : 24px;
+        spacing: 12px;
+        text := Text {
+            horizontal-stretch: 1;
             text: root.label;
             color: root.enabled ? Theme.text : Theme.muted;
             vertical-alignment: center;
             accessible-role: none;
+        }
+        if root.marked: VerticalLayout {
+            alignment: center;
+            Icon {
+                commands: Icons.check;
+                tint: Theme.accent;
+            }
         }
     }
     TouchArea {

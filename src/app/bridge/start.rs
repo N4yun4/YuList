@@ -33,6 +33,10 @@ impl Bridge {
             app.set_recovery_failed(false);
         });
         self.apply_settings(&settings);
+        if settings.autostart {
+            // The app may have been moved since. If this fails, the old entry stays.
+            self.set_autostart(true);
+        }
     }
 
     pub(super) fn show_problem(&self, error: &StoreError) {

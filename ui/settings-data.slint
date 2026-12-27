@@ -1,0 +1,112 @@
+import { App } from "app.slint";
+import { TextButton } from "components.slint";
+import { AskButton, SettingRow } from "controls.slint";
+import { BackupReason, Link, Prefs, Question } from "prefs.slint";
+import { Theme } from "theme.slint";
+
+/// Where the tasks are, how they leave and come in, and what they were before.
+export component DataPage inherits VerticalLayout {
+    /// The row whose button opened the question.
+    property <int> asked: -1;
+
+    SettingRow {
+        first: true;
+        label: @tr("Data folder");
+        hint: App.data-folder;
+        hint-wrap: char-wrap;
+        TextButton {
+            label: @tr("Open folder");
+            clicked => { Prefs.open(Link.folder); }
+        }
+    }
+    SettingRow {
+        label: @tr("Export tasks");
+        hint: @tr("Saves all tasks in a file that YuList can import again, here or on another computer.");
+        TextButton {
+            label: @tr("Export");
+            clicked => { Prefs.export(); }
+        }
+    }
+    SettingRow {
+        label: @tr("Import tasks");
+        hint: @tr("Replaces all current tasks with those in the file.");
+        AskButton {
+            label: @tr("Import");
+            asking: Prefs.question == Question.import;
+            ask => { Prefs.import(); }
+        }
+    }
+    SettingRow {
+        label: @tr("Backups");
+        hint: @tr("Made by itself once a day, and before all tasks are replaced or deleted. The last 7 daily ones are kept.");
+    }
+    if Prefs.backups.length == 0: Rectangle {
+        height: none.preferred-height + 28px;
+        none := Text {
+            x: 0;
+            y: 8px;
+            width: 100%;
+            text: @tr("There are no backups yet");
+            color: Theme.muted;
+            wrap: word-wrap;
+        }
+    }
+    if Prefs.backups.length > 0: VerticalLayout {
+        padding-bottom: 12px;
+        for backup[i] in Prefs.backups: Rectangle {
+            property <string> count: @tr("{n} task" | "{n} tasks" % backup.tasks);
+            height: max(44px * Theme.scale, words.preferred-height + 10px);
+            border-radius: Theme.radius;
+            background: mod(i, 2) == 0 ? Theme.surface : transparent;
+            HorizontalLayout {
+                padding-left: 12px;
+                padding-right: 6px;
+                spacing: 12px;
+                words := VerticalLayout {
+                    horizontal-stretch: 1;
+                    alignment: center;
+                    Text {
+                        text: backup.date;
+                        color: Theme.text;
+                        wrap: word-wrap;
+                    }
+                    Text {
+                        text: backup.reason == BackupReason.daily ? root.join(@tr("Daily"), count)
+                            : backup.reason == BackupReason.before-import
+                                ? root.join(@tr("Before replacing, {}", backup.time), count)
+                                : root.join(@tr("Before deleting all, {}", backup.time), count);
+                        color: Theme.muted;
+                        font-size: Theme.small-size;
+                        wrap: word-wrap;
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    AskButton {
+                        label: @tr("Restore");
+                        accessible-label: self.label + ": " + backup.date + (backup.time == "" ? "" : ", " + backup.time);
+                        asking: Prefs.question == Question.restore && root.asked == i;
+                        ask => {
+                            root.asked = i;
+                            Prefs.restore(i);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    delete-row := SettingRow {
+        label: @tr("Delete all tasks");
+        hint: @tr("A backup is made first.");
+        AskButton {
+            label: @tr("Delete all");
+            accessible-label: delete-row.label;
+            danger: true;
+            asking: Prefs.question == Question.delete-all;
+            ask => { Prefs.delete-all(); }
+        }
+    }
+    pure function join(first: string, second: string) -> string {
+        return first + " · " + second;
+    }
+}

@@ -3,15 +3,18 @@ import { App, Notice, StartProblem, TitleIssue, View } from "app.slint";
 import { NavItem } from "components.slint";
 import { DayView } from "day.slint";
 import { Message } from "message.slint";
+import { Prefs, Question } from "prefs.slint";
 import { ProblemScreen } from "problem.slint";
+import { SettingsNav, SettingsQuestion, SettingsView } from "settings.slint";
 import { Theme } from "theme.slint";
 
-export { App, Theme }
+export { App, Prefs, Theme }
 
 export component MainWindow inherits Window {
     property <bool> ready: App.problem == StartProblem.none;
     property <bool> dark: Theme.dark;
     property <View> view: App.view;
+    property <bool> asking: Prefs.question != Question.none;
 
     title: "YuList";
     preferred-width: 960px;
@@ -46,7 +49,12 @@ export component MainWindow inherits Window {
         focus-on-tab-navigation: false;
         // Before the text fields, which have no use for these.
         capture-key-pressed(event) => {
-            if (!root.ready || App.view != View.day) { return reject; }
+            if (!root.ready || root.asking) { return reject; }
+            if (event.modifiers.control && !event.modifiers.alt && !event.modifiers.shift && event.text == ",") {
+                if (App.view != View.settings) { App.open-settings(); }
+                return accept;
+            }
+            if (App.view != View.day) { return reject; }
             if (event.modifiers.control && !event.modifiers.alt && !event.modifiers.shift) {
                 if (event.text == "n" || event.text == "N") {
                     day.focus-add();
@@ -71,7 +79,23 @@ export component MainWindow inherits Window {
         }
         // After them: a field keeps its own arrows and Ctrl+Z.
         key-pressed(event) => {
-            if (!root.ready || App.view != View.day) { return reject; }
+            if (!root.ready) { return reject; }
+            if (App.view == View.settings) {
+                if (event.text == Key.Escape) {
+                    App.view = View.day;
+                    return accept;
+                }
+                // Where nothing uses the arrows, they scroll.
+                if (event.text == Key.DownArrow || event.text == Key.UpArrow) {
+                    settings.scroll(event.text == Key.DownArrow ? -40px : 40px);
+                    return accept;
+                }
+                if (event.text == Key.PageDown || event.text == Key.PageUp) {
+                    settings.scroll(event.text == Key.PageDown ? -settings.page-height() : settings.page-height());
+                    return accept;
+                }
+                return reject;
+            }
             if (event.modifiers.control && !event.modifiers.alt && !event.modifiers.shift
                 && (event.text == "z" || event.text == "Z")) {
                 App.undo();
@@ -93,6 +117,7 @@ export component MainWindow inherits Window {
             sidebar := Rectangle {
                 x: 0;
                 width: 184px * max(1, Theme.scale);
+                visible: App.view == View.day;
                 background: Theme.surface;
                 accessible-role: tab-list;
                 VerticalLayout {
@@ -108,16 +133,20 @@ export component MainWindow inherits Window {
                     NavItem {
                         label: @tr("Settings");
                         active: App.view == View.settings;
-                        clicked => { App.view = View.settings; }
+                        clicked => { App.open-settings(); }
                     }
                 }
+            }
+            if App.view == View.settings: SettingsNav {
+                x: 0;
+                width: sidebar.width;
+                focus-lost => { keys.focus(); }
             }
             content := Rectangle {
                 x: sidebar.width;
                 width: parent.width - sidebar.width;
                 day := DayView { visible: App.view == View.day; }
-                // The settings screen goes here.
-                if App.view == View.settings: Rectangle { }
+                settings := SettingsView { open: App.view == View.settings; }
                 if App.notice != Notice.none: Message {
                     property <bool> on-day: App.view == View.day;
                     property <length> room: self.on-day ? day.message-width : parent.width;
@@ -133,6 +162,15 @@ export component MainWindow inherits Window {
                     }
                 }
             }
+        }
+        if root.ready && root.asking: SettingsQuestion {
+            function close(yes: bool) {
+                // The button that asked takes it back if it was used by keyboard.
+                keys.focus();
+                Prefs.answer(yes);
+            }
+            accepted => { self.close(true); }
+            cancelled => { self.close(false); }
         }
         if !root.ready: ProblemScreen { }
     }

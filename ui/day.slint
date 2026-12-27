@@ -88,10 +88,11 @@ export component DayView inherits Rectangle {
     }
 
     changed shown-day => { list.start-over(); }
-    // A field that disappears takes the keyboard with it, shortcuts included.
-    changed covered => { if (self.covered) { detail.focus-title(); } }
+    // A field that disappears takes the keyboard with it, shortcuts included. In the settings the
+    // keyboard is somewhere else, and nothing hidden may take it.
+    changed covered => { if (self.visible && self.covered) { detail.focus-title(); } }
     changed panel-open => {
-        if (!self.panel-open && !list.has-focus && !add.has-focus) { list.take-focus(false); }
+        if (self.visible && !self.panel-open && !list.has-focus && !add.has-focus) { list.take-focus(false); }
     }
 
     main := Rectangle {

@@ -1,0 +1,434 @@
+import { FocusRing, Icon, Icons, Pressable, Switch, TextButton, Tip } from "components.slint";
+import { Entry } from "menu.slint";
+import { AccentColor, Theme } from "theme.slint";
+import { App } from "app.slint";
+
+/// A switch that can be operated. Its label is written next to it by the row.
+export component Toggle inherits Pressable {
+    in property <bool> on;
+    width: 34px * Theme.scale;
+    height: 28px * Theme.scale;
+    ring-gap: 4px;
+    border-radius: self.height / 2;
+    background: transparent;
+    accessible-role: switch;
+    accessible-checkable: true;
+    accessible-checked: root.on;
+    Switch { on: root.on; }
+}
+
+/// The keyboard of a group with one chosen option: one Tab stop, then the arrow keys.
+component Choice inherits FocusScope {
+    in property <string> label;
+    in property <int> current;
+    in property <int> count;
+    callback chosen(index: int);
+    protected function choose(index: int) {
+        if (index != root.current && index >= 0 && index < root.count) { root.chosen(index); }
+    }
+    focus-on-click: false;
+    accessible-role: radio-group;
+    accessible-label: root.label;
+    accessible-item-count: root.count;
+    key-pressed(event) => {
+        if (event.text == Key.LeftArrow || event.text == Key.UpArrow) {
+            root.choose(root.current - 1);
+            return accept;
+        }
+        if (event.text == Key.RightArrow || event.text == Key.DownArrow) {
+            root.choose(root.current + 1);
+            return accept;
+        }
+        if (event.text == Key.Home) {
+            root.choose(0);
+            return accept;
+        }
+        if (event.text == Key.End) {
+            root.choose(root.count - 1);
+            return accept;
+        }
+        reject
+    }
+}
+
+component Segment inherits Rectangle {
+    in property <string> label;
+    in property <bool> chosen;
+    callback clicked();
+    border-radius: 4px;
+    background: root.chosen ? Theme.accent : touch.has-hover ? Theme.hover : transparent;
+    animate background { duration: Theme.motion; }
+    accessible-role: radio-button;
+    accessible-label: root.label;
+    accessible-checkable: true;
+    accessible-checked: root.chosen;
+    accessible-action-default => { root.clicked(); }
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        Text {
+            text: root.label;
+            color: root.chosen ? Theme.on-accent : Theme.text;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            accessible-role: none;
+        }
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+/// A few short options, all of them visible.
+export component Segmented inherits Choice {
+    in property <[string]> options;
+    count: root.options.length;
+    accessible-value: root.options[root.current];
+    height: Theme.control-height;
+    Rectangle {
+        border-width: 1px;
+        border-color: Theme.line;
+        border-radius: Theme.radius;
+    }
+    HorizontalLayout {
+        padding: 2px;
+        spacing: 2px;
+        for option[i] in root.options: Segment {
+            label: option;
+            chosen: i == root.current;
+            clicked => { root.choose(i); }
+        }
+    }
+    if root.has-focus: FocusRing {
+        x: -3px;
+        y: -3px;
+        width: parent.width + 6px;
+        height: parent.height + 6px;
+        border-radius: Theme.radius + 3px;
+    }
+}
+
+component Swatch inherits Rectangle {
+    in property <AccentColor> which;
+    in property <string> label;
+    in property <bool> chosen;
+    callback clicked();
+    // Whole pixels: anything between them is not drawn round.
+    width: round(24 * Theme.scale) * 1px;
+    height: self.width;
+    border-radius: self.width / 2;
+    background: Theme.accent-of(root.which);
+    accessible-role: radio-button;
+    accessible-label: root.label;
+    accessible-checkable: true;
+    accessible-checked: root.chosen;
+    accessible-action-default => { root.clicked(); }
+    if root.chosen: Icon {
+        commands: Icons.check;
+        tint: Theme.on-accent;
+    }
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+    Tooltip { Tip { text: root.label; } }
+}
+
+/// The accent colours. The chosen one has a tick, and its name is read out.
+export component Swatches inherits Choice {
+    property <[string]> names: [
+        @tr("Green"), @tr("Blue"), @tr("Purple"), @tr("Orange"), @tr("Pink"), @tr("Gray"),
+    ];
+    count: 6;
+    accessible-value: root.names[root.current];
+    height: Theme.control-height;
+    HorizontalLayout {
+        padding-top: (root.height - 24px * Theme.scale) / 2;
+        padding-bottom: self.padding-top;
+        spacing: 12px;
+        for which[i] in [
+            AccentColor.green, AccentColor.blue, AccentColor.purple,
+            AccentColor.orange, AccentColor.pink, AccentColor.gray,
+        ]: Swatch {
+            which: which;
+            label: root.names[i];
+            chosen: i == root.current;
+            clicked => { root.choose(i); }
+        }
+    }
+    if root.has-focus: FocusRing {
+        x: -6px;
+        width: parent.width + 12px;
+        border-radius: self.height / 2;
+    }
+}
+
+component Options inherits PopupWindow {
+    in property <string> lead;
+    in property <[string]> options;
+    in property <int> current;
+    in property <length> at-least;
+    property <int> before: root.lead == "" ? 0 : 1;
+    callback chosen(index: int);
+
+    width: max(root.at-least, list.preferred-width);
+    close-policy: close-on-click-outside;
+    init => {
+        keys.at = root.current;
+        keys.focus();
+    }
+
+    keys := FocusScope {
+        in-out property <int> at;
+        property <int> last: root.options.length + root.before - 1;
+        function choose(index: int) {
+            root.close();
+            root.chosen(index);
+        }
+        key-pressed(event) => {
+            if (event.text == Key.DownArrow || event.text == Key.UpArrow) {
+                self.at = clamp(self.at + (event.text == Key.DownArrow ? 1 : -1), 0, self.last);
+                return accept;
+            }
+            if (event.text == Key.Home || event.text == Key.End) {
+                self.at = event.text == Key.Home ? 0 : self.last;
+                return accept;
+            }
+            if (event.text == Key.Return || event.text == Key.Space) {
+                self.choose(self.at);
+                return accept;
+            }
+            // Tab stays inside, as in a menu.
+            event.text == Key.Tab || event.text == Key.Backtab ? accept : reject
+        }
+        Rectangle {
+            background: Theme.bg;
+            border-width: 1px;
+            border-color: Theme.line;
+            border-radius: Theme.radius;
+        }
+        list := VerticalLayout {
+            padding: 4px;
+            if root.lead != "": Entry {
+                label: root.lead;
+                accessible-role: list-item;
+                accessible-item-selectable: true;
+                accessible-item-selected: self.marked;
+                marked: root.current == 0;
+                current: keys.at == 0;
+                hovered => { keys.at = 0; }
+                clicked => { keys.choose(0); }
+            }
+            for option[i] in root.options: Entry {
+                property <int> index: i + root.before;
+                label: option;
+                font-family: App.font-for(option);
+                accessible-role: list-item;
+                accessible-item-selectable: true;
+                accessible-item-selected: self.marked;
+                marked: root.current == self.index;
+                current: keys.at == self.index;
+                hovered => { keys.at = self.index; }
+                clicked => { keys.choose(self.index); }
+            }
+        }
+    }
+}
+
+/// A list that opens. `lead` is an option before the others.
+export component Select inherits Pressable {
+    in property <string> lead;
+    in property <[string]> options;
+    in property <int> current;
+    property <string> shown: root.lead == "" ? root.options[root.current]
+        : root.current == 0 ? root.lead : root.options[root.current - 1];
+    callback chosen(index: int);
+
+    height: Theme.control-height;
+    border-width: 1px;
+    border-color: Theme.line;
+    opens-down: true;
+    accessible-role: combobox;
+    accessible-value: root.shown;
+    accessible-expandable: true;
+    accessible-expanded: list.is-open;
+    accessible-action-expand => { list.show(); }
+    clicked => { list.show(); }
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 8px;
+        spacing: 8px;
+        Text {
+            horizontal-stretch: 1;
+            text: root.shown;
+            font-family: App.font-for(root.shown);
+            color: Theme.text;
+            vertical-alignment: center;
+            overflow: elide;
+            accessible-role: none;
+        }
+        VerticalLayout {
+            alignment: center;
+            Icon { commands: Icons.down; }
+        }
+    }
+    list := Options {
+        x: root.width - self.width;
+        y: root.height + 4px;
+        lead: root.lead;
+        options: root.options;
+        current: root.current;
+        at-least: root.width;
+        chosen(index) => {
+            if (index != root.current) { root.chosen(index); }
+        }
+    }
+}
+
+/// A setting: its name, a short explanation, and the control at the end. The control moves
+/// below the words when both do not fit side by side.
+export component SettingRow inherits Rectangle {
+    in property <string> label;
+    in property <string> hint;
+    in property <TextWrap> hint-wrap: word-wrap;
+    /// There is no line above the first one.
+    in property <bool> first;
+    /// For lists without controls.
+    in property <bool> dense;
+    property <length> beside: root.width - end.width - 24px;
+    property <bool> stacked: self.beside < min(name.preferred-width, 180px * Theme.scale)
+        || (self.hint != "" && self.beside < 160px * Theme.scale);
+
+    vertical-stretch: 0;
+    height: root.stacked ? words.height + 8px + end.height + 24px
+        : root.dense ? max(38px * Theme.scale, words.height + 14px)
+        : max(52px * Theme.scale, words.height + 24px, end.height + 20px);
+    if !root.first: Rectangle {
+        y: 0;
+        height: 1px;
+        background: Theme.line;
+    }
+    words := VerticalLayout {
+        x: 0;
+        y: root.stacked ? 12px : (root.height - self.height) / 2;
+        width: root.stacked ? root.width : root.beside;
+        height: self.preferred-height;
+        spacing: 2px;
+        name := Text {
+            text: root.label;
+            color: Theme.text;
+            wrap: word-wrap;
+            // The control says it.
+            accessible-role: none;
+        }
+        if root.hint != "": Text {
+            text: root.hint;
+            color: Theme.muted;
+            font-size: Theme.small-size;
+            wrap: root.hint-wrap;
+        }
+    }
+    end := HorizontalLayout {
+        x: root.stacked ? 0px : root.width - self.width;
+        y: root.stacked ? words.y + words.height + 8px : (root.height - self.height) / 2;
+        width: min(self.preferred-width, root.width);
+        height: self.preferred-height;
+        spacing: root.dense ? 4px : 8px;
+        @children
+    }
+}
+
+/// A button that opens a question and gets the keyboard back once that is answered.
+export component AskButton inherits TextButton {
+    in property <bool> asking;
+    property <bool> by-keyboard;
+    callback ask();
+    clicked => {
+        root.by-keyboard = self.has-focus;
+        root.ask();
+    }
+    changed asking => {
+        if (!root.asking && root.by-keyboard) { self.focus(); }
+    }
+}
+
+/// A question over the whole window. The keyboard cannot leave it and starts on "Cancel".
+export component ConfirmDialog inherits Rectangle {
+    in property <string> title;
+    in property <string> text;
+    in property <string> more;
+    in property <string> accept-label;
+    in property <bool> danger;
+    callback accepted();
+    callback cancelled();
+
+    background: Theme.scrim;
+    accessible-role: region;
+    accessible-label: root.title;
+    init => { cancel.focus(); }
+    // Nothing behind it can be used.
+    TouchArea {
+        scroll-event(event) => { accept }
+    }
+    FocusScope {
+        focus-on-tab-navigation: false;
+        focus-on-click: false;
+        key-pressed(event) => {
+            if (event.text == Key.Escape) {
+                root.cancelled();
+            } else if (event.text == Key.Tab || event.text == Key.Backtab
+                || event.text == Key.LeftArrow || event.text == Key.RightArrow) {
+                if (cancel.has-focus) { go.focus(); } else { cancel.focus(); }
+            }
+            accept
+        }
+        Rectangle {
+            width: min(440px * Theme.scale, root.width - 48px);
+            height: body.preferred-height;
+            background: Theme.bg;
+            border-width: 1px;
+            border-color: Theme.line;
+            border-radius: Theme.radius + 2px;
+            body := VerticalLayout {
+                padding: 24px;
+                padding-bottom: 20px;
+                spacing: 10px;
+                Text {
+                    text: root.title;
+                    color: Theme.text;
+                    font-size: Theme.heading-size;
+                    font-weight: 600;
+                    wrap: word-wrap;
+                }
+                Text {
+                    text: root.text;
+                    color: Theme.text;
+                    wrap: word-wrap;
+                    accessible-live-region: polite;
+                }
+                if root.more != "": Text {
+                    text: root.more;
+                    color: Theme.muted;
+                    wrap: word-wrap;
+                    accessible-live-region: polite;
+                }
+                Rectangle { height: 6px; }
+                HorizontalLayout {
+                    alignment: end;
+                    spacing: 8px;
+                    cancel := TextButton {
+                        label: @tr("Cancel");
+                        clicked => { root.cancelled(); }
+                    }
+                    go := TextButton {
+                        label: root.accept-label;
+                        primary: true;
+                        danger: root.danger;
+                        clicked => { root.accepted(); }
+                    }
+                }
+            }
+        }
+    }
+}

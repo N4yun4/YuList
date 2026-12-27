@@ -20,6 +20,9 @@ export global Theme {
     /// Behind something the pointer is on, over `bg` and over `surface`.
     out property <color> hover: line.with-alpha(0.5);
 
+    /// Over the app while it waits for an answer.
+    out property <color> scrim: dark ? bg.with-alpha(0.7) : text.with-alpha(0.35);
+
     out property <length> title-size: 22px * scale;
     out property <length> heading-size: 16px * scale;
     out property <length> body-size: 14px * scale;

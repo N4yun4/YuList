@@ -3,6 +3,7 @@
 use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
 use std::rc::{Rc, Weak};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use jiff::civil::{Date, DateTime};
@@ -17,13 +18,15 @@ use super::{ActionError, AppState, rows};
 use crate::domain::{Period, Task, TitleError};
 use crate::platform::{system, window as platform_window};
 use crate::store::{
-    self, Accent, Density, Motion, Settings, StoreError, TextSize, ThemeChoice, WindowPlace,
+    self, Accent, Backup, Density, Motion, Settings, StoreError, TextSize, ThemeChoice, WindowPlace,
 };
 
+mod data;
 mod detail;
 #[cfg(test)]
 mod disk_tests;
 mod place;
+mod settings;
 mod start;
 
 slint::include_modules!();
@@ -31,6 +34,7 @@ slint::include_modules!();
 const MESSAGE_TIME: Duration = Duration::from_secs(6);
 const FIRST_TICK: Duration = Duration::from_secs(1);
 const CLOCK_INTERVAL: Duration = Duration::from_secs(30);
+const THEME_INTERVAL: Duration = Duration::from_secs(2);
 
 #[derive(Debug)]
 pub enum StartError {
@@ -59,19 +63,41 @@ impl Ui {
     pub fn tick(&self, now: DateTime) {
         self.bridge.tick(now);
     }
+
+    /// Writes all tasks to the file the user chose.
+    pub fn export_to(&self, path: &Path) {
+        self.bridge.export_to(path);
+    }
+
+    /// Asks whether the tasks in the file should replace the current ones.
+    pub fn offer_import(&self, path: &Path) {
+        self.bridge.offer_import(path);
+    }
+}
+
+/// `build_with` without a Run value: the app cannot be made to start with Windows.
+pub fn build(dir: &Path) -> Result<Ui, StartError> {
+    build_with(dir, None)
 }
 
 /// Creates the window for the data in `dir` without showing it or starting the clock.
-pub fn build(dir: &Path) -> Result<Ui, StartError> {
+/// `run_value` names the registry value that starts the app with Windows.
+pub fn build_with(dir: &Path, run_value: Option<&str>) -> Result<Ui, StartError> {
     let window = MainWindow::new()?;
     let bridge = Rc::new(Bridge {
         window: window.as_weak(),
         dir: dir.to_owned(),
+        run_value: run_value.map(str::to_owned),
         state: RefCell::new(None),
         lang: Cell::new(locale::pick(None, &[])),
         tasks: Rc::default(),
         calendar: RefCell::new(None),
         message_timer: Timer::default(),
+        theme_timer: Timer::default(),
+        backups: RefCell::default(),
+        asked: RefCell::default(),
+        picking: Cell::new(None),
+        picked: Arc::default(),
         loaded: RefCell::default(),
         warned: RefCell::default(),
         offered: RefCell::default(),
@@ -85,8 +111,8 @@ pub fn build(dir: &Path) -> Result<Ui, StartError> {
 }
 
 /// Runs the app until its window is closed.
-pub fn run(dir: &Path) {
-    let result = build(dir).and_then(|ui| {
+pub fn run(dir: &Path, run_value: Option<&str>) {
+    let result = build_with(dir, run_value).and_then(|ui| {
         let tick = |bridge: &Weak<Bridge>| {
             if let Some(bridge) = bridge.upgrade() {
                 bridge.tick(now());
@@ -97,6 +123,7 @@ pub fn run(dir: &Path) {
         clock.start(TimerMode::Repeated, CLOCK_INTERVAL, move || tick(&later));
         // Soon, for those who only have a quick look, but not before the first frame.
         Timer::single_shot(FIRST_TICK, move || tick(&first));
+        ui.bridge.watch_theme();
         ui.window.show()?;
         // The native window is created by the event loop, before it runs what is posted to it.
         let dark = ui.window.global::<Theme>().get_dark();
@@ -116,12 +143,23 @@ fn now() -> DateTime {
 pub(crate) struct Bridge {
     window: slint::Weak<MainWindow>,
     dir: PathBuf,
+    /// The registry value of "Open when Windows starts", if this run may touch it.
+    run_value: Option<String>,
     /// `None` while there is a start problem.
     state: RefCell<Option<AppState>>,
     lang: Cell<&'static Lang>,
     tasks: Rc<VecModel<TaskRow>>,
     calendar: RefCell<Option<Calendar>>,
     message_timer: Timer,
+    /// Runs only while the theme follows Windows.
+    theme_timer: Timer,
+    /// The backups in the order the settings list them.
+    backups: RefCell<Vec<Backup>>,
+    /// The file the open question is about.
+    asked: RefCell<Option<PathBuf>>,
+    /// What the open file dialog is for. Its answer comes from another thread.
+    picking: Cell<Option<data::Purpose>>,
+    picked: Arc<Mutex<Option<PathBuf>>>,
     /// The stored title and note as the panel last got them. Text that differs is unsaved.
     loaded: RefCell<Option<(SharedString, SharedString)>>,
     /// The unsaved title and note that already kept the window from closing.
@@ -152,14 +190,15 @@ impl Bridge {
 
         /// `on!(callback(arguments) => method)`: the closures must not keep the bridge alive.
         macro_rules! on {
-            ($($connect:ident($($arg:ident),*) => $method:ident;)+) => {$(
+            ($global:ident: $($connect:ident($($arg:ident),*) => $method:ident;)+) => {$(
                 let weak = Rc::downgrade(self);
-                app.$connect(move |$($arg),*| {
+                $global.$connect(move |$($arg),*| {
                     weak.upgrade().map(|bridge| bridge.$method($($arg),*)).unwrap_or_default()
                 });
             )+};
         }
-        on! {
+        on! { app:
+            on_open_settings() => open_settings;
             on_step_day(days) => step_day;
             on_go_today() => go_today;
             on_add(title) => add;
@@ -182,6 +221,20 @@ impl Bridge {
             on_start_empty() => start_empty;
             on_try_again() => open_store;
         }
+        let prefs = window.global::<Prefs>();
+        prefs.set_version(env!("CARGO_PKG_VERSION").into());
+        on! { prefs:
+            on_show_section(section) => show_section;
+            on_choose(setting, option) => choose;
+            on_open(link) => open_link;
+            on_export() => pick_export;
+            on_import() => pick_import;
+            on_file_picked() => file_picked;
+            on_restore(index) => offer_restore;
+            on_delete_all() => ask_delete_all;
+            on_reset() => ask_reset;
+            on_answer(yes) => answer;
+        }
         let weak = Rc::downgrade(self);
         window.window().on_close_requested(move || {
             match weak.upgrade().is_none_or(|bridge| bridge.closing()) {
@@ -197,14 +250,8 @@ impl Bridge {
     pub(crate) fn apply_settings(&self, settings: &Settings) {
         let lang = locale::pick(settings.language.as_deref(), &locale::windows_languages());
         self.lang.set(lang);
-        let dark = match settings.theme {
-            ThemeChoice::System => system::dark_mode(),
-            ThemeChoice::Light => false,
-            ThemeChoice::Dark => true,
-        };
         self.ui(|window, app| {
             let theme = window.global::<Theme>();
-            theme.set_dark(dark);
             theme.set_accent_color(match settings.accent {
                 Accent::Green => AccentColor::Green,
                 Accent::Blue => AccentColor::Blue,
@@ -229,8 +276,46 @@ impl Bridge {
             // Every language in LANGS has a catalogue, which a test checks.
             let _ = slint::select_bundled_translation(lang.code);
         });
-        platform_window::set_dark_title_bar(dark);
+        self.set_dark(match settings.theme {
+            ThemeChoice::System => system::dark_mode(),
+            ThemeChoice::Light => false,
+            ThemeChoice::Dark => true,
+        });
+        // Neither does anything before `watch_theme`.
+        match settings.theme {
+            ThemeChoice::System => self.theme_timer.restart(),
+            ThemeChoice::Light | ThemeChoice::Dark => self.theme_timer.stop(),
+        }
+        self.show_choices(settings);
         self.refresh();
+    }
+
+    fn set_dark(&self, dark: bool) {
+        self.ui(|window, _| window.global::<Theme>().set_dark(dark));
+        platform_window::set_dark_title_bar(dark);
+    }
+
+    /// From now on a theme that follows Windows changes along with it.
+    fn watch_theme(self: &Rc<Self>) {
+        let weak = Rc::downgrade(self);
+        self.theme_timer
+            .start(TimerMode::Repeated, THEME_INTERVAL, move || {
+                if let Some(bridge) = weak.upgrade() {
+                    bridge.follow_windows_theme();
+                }
+            });
+        let state = self.state.borrow();
+        let theme = state.as_ref().map(|state| state.settings().theme);
+        if theme.is_some_and(|theme| theme != ThemeChoice::System) {
+            self.theme_timer.stop();
+        }
+    }
+
+    fn follow_windows_theme(&self) {
+        let dark = system::dark_mode();
+        if self.ui(|window, _| window.global::<Theme>().get_dark()) != dark {
+            self.set_dark(dark);
+        }
     }
 
     fn tick(&self, now: DateTime) {
@@ -248,6 +333,9 @@ impl Bridge {
         let failed_before = self.backup_failed.replace(backup.is_err());
         if backup.is_err() && !failed_before {
             self.show_notice(Notice::BackupFailed);
+        }
+        if backup == Ok(true) {
+            self.list_backups();
         }
         self.remember_place();
     }
@@ -400,7 +488,7 @@ impl Bridge {
 
     fn show_notice(&self, notice: Notice) {
         self.ui(|_, app| app.set_notice(notice));
-        if notice != Notice::TaskDeleted {
+        if !is_good_news(notice) {
             self.message_timer.stop();
             return;
         }
@@ -508,6 +596,18 @@ impl Bridge {
         }
         true
     }
+}
+
+/// These leave by themselves; a problem stays until it is closed or solved.
+fn is_good_news(notice: Notice) -> bool {
+    matches!(
+        notice,
+        Notice::TaskDeleted
+            | Notice::TasksExported
+            | Notice::TasksImported
+            | Notice::TasksRestored
+            | Notice::AllDeleted
+    )
 }
 
 fn issue(error: &TitleError) -> TitleIssue {

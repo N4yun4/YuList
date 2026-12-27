@@ -7,6 +7,7 @@ use yulist::app::bridge;
 use yulist::platform::instance;
 
 /// `--data <folder>` runs beside the normal app on other data, for tests and measurements.
+/// Such a run cannot change what starts with Windows.
 fn main() -> ExitCode {
     let mut arguments = std::env::args_os().skip(1);
     match arguments.next() {
@@ -17,10 +18,10 @@ fn main() -> ExitCode {
             let Some(roaming) = std::env::var_os("APPDATA") else {
                 return ExitCode::FAILURE;
             };
-            bridge::run(&PathBuf::from(roaming).join("YuList"));
+            bridge::run(&PathBuf::from(roaming).join("YuList"), Some("YuList"));
         }
         Some(flag) if flag == "--data" => match arguments.next() {
-            Some(folder) => bridge::run(&PathBuf::from(folder)),
+            Some(folder) => bridge::run(&PathBuf::from(folder), None),
             // Never fall back to the real data.
             None => return ExitCode::FAILURE,
         },

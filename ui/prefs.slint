@@ -1,0 +1,69 @@
+export enum Section { general, appearance, tasks, data, shortcuts, about }
+
+/// The settings that can be chosen; `choose` says which one.
+export enum Setting {
+    language, first-day, day-start, autostart, always-on-top,
+    theme, accent, text-size, density, motion,
+    new-task, done-to-bottom, hide-done,
+}
+
+/// What is asked before something cannot be taken back.
+export enum Question { none, import, restore, delete-all, reset }
+export enum Link { folder, source, releases, slint }
+export enum BackupReason { daily, before-import, before-wipe }
+
+/// The settings as they are stored. Lists count from the first option, in the order shown.
+export struct Choices {
+    language: int,
+    first-day: int,
+    day-start: int,
+    autostart: bool,
+    always-on-top: bool,
+    theme: int,
+    accent: int,
+    text-size: int,
+    density: int,
+    motion: int,
+    new-task: int,
+    done-to-bottom: bool,
+    hide-done: bool,
+}
+
+export struct BackupRow {
+    date: string,
+    /// Empty for the daily ones.
+    time: string,
+    reason: BackupReason,
+    tasks: int,
+}
+
+/// The settings screen. No control keeps a value of its own, so one that could not be saved
+/// goes back by itself.
+export global Prefs {
+    in property <Choices> now;
+    callback choose(setting: Setting, option: int);
+
+    in property <Section> section;
+    callback show-section(section: Section);
+    /// The names of the languages, each in its own language.
+    in property <[string]> languages;
+    /// The hours from midnight on.
+    in property <[string]> hours;
+    in property <string> version;
+    callback open(link: Link);
+
+    in property <[BackupRow]> backups;
+    callback export();
+    callback import();
+    callback restore(index: int);
+    callback delete-all();
+    callback reset();
+    /// The file dialog, which runs beside the app, has been answered.
+    callback file-picked();
+
+    in property <Question> question;
+    /// The file or the date the tasks would come from.
+    in property <string> question-source;
+    in property <int> question-tasks;
+    callback answer(yes: bool);
+}
