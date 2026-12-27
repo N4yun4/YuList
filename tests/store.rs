@@ -278,3 +278,37 @@ fn half_made_database_from_a_killed_first_start_is_replaced() {
     assert_eq!(store.next_id(), Ok(1));
     assert!(!dir.path().join("yulist.redb.new").exists());
 }
+
+#[test]
+fn damaged_file_is_corrupt_and_never_panics() {
+    let original = tempfile::tempdir().unwrap();
+    let tasks: Vec<Task> = (1..=300).map(|id| task(id, 1, id as i64)).collect();
+    let store = Store::open(original.path()).unwrap();
+    store.replace_all(&tasks).unwrap();
+    drop(store);
+    let bytes = std::fs::read(original.path().join("yulist.redb")).unwrap();
+
+    // Dense over the header, then evenly over the rest of the file.
+    let offsets = (0..512)
+        .step_by(16)
+        .chain((512..bytes.len()).step_by(bytes.len() / 600));
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("yulist.redb");
+    let mut corrupt = 0;
+    for offset in offsets {
+        let mut damaged = bytes.clone();
+        let end = bytes.len().min(offset + 16);
+        damaged[offset..end].iter_mut().for_each(|b| *b = !*b);
+        std::fs::write(&file, &damaged).unwrap();
+
+        let read = Store::open(dir.path()).and_then(|store| store.all());
+        match read {
+            Ok(read) => assert!(read == tasks, "offset {offset}: tasks changed"),
+            Err(StoreError::Corrupt) => corrupt += 1,
+            Err(other) => panic!("offset {offset}: {other:?}"),
+        }
+        assert!(file.exists(), "offset {offset}: file gone");
+    }
+    assert!(corrupt > 0, "no damage was detected, so nothing was tested");
+    println!("{corrupt} offsets reported Corrupt");
+}

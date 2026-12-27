@@ -219,8 +219,11 @@ impl Store {
 /// not appear under its real name until it is whole.
 fn open_database(dir: &Path) -> Result<Database, StoreError> {
     let create = |path: &Path| -> Result<Database, StoreError> {
+        // Without the check redb trusts the file and may panic on damage, and with panic=abort
+        // that would end the app before it could offer a backup.
         Ok(Database::builder()
             .set_cache_size(CACHE_BYTES)
+            .set_check_integrity_on_open(true)
             .create(path)?)
     };
     let file = dir.join(FILE);
