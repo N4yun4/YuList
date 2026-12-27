@@ -2,7 +2,7 @@
 
 use std::collections::HashSet;
 use std::fs::File;
-use std::io::{BufReader, Write};
+use std::io::{BufReader, ErrorKind, Write};
 use std::path::{Path, PathBuf};
 
 use jiff::Timestamp;
@@ -23,6 +23,8 @@ const DAILY: &str = "yulist-";
 const BEFORE_IMPORT: &str = "before-import-";
 const BEFORE_WIPE: &str = "before-wipe-";
 const DAILY_KEPT: usize = 7;
+/// Leaves room above every imported id for the tasks created afterwards.
+const MAX_ID: u64 = u64::MAX / 2;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ImportError {
@@ -85,7 +87,7 @@ pub fn daily_backup(store: &Store, dir: &Path, today: Date) -> Result<bool, Stor
     }
     std::fs::create_dir_all(&folder)?;
     write_tasks(&path, &tasks)?;
-    prune(&folder, &path);
+    prune(&folder, today);
     Ok(true)
 }
 
@@ -146,8 +148,7 @@ fn parse(bytes: &[u8]) -> Result<Vec<Task>, ImportError> {
     let tasks: Vec<Task> = serde_json::from_value(tasks).map_err(|_| ImportError::Invalid)?;
     let mut ids = HashSet::new();
     let valid = tasks.iter().all(|task| {
-        // `u64::MAX` would leave no id for the next new task.
-        task.id != u64::MAX
+        task.id <= MAX_ID
             && ids.insert(task.id)
             && clean_title(&task.title).is_ok_and(|title| title == task.title)
             && valid_period(task.period)
@@ -197,10 +198,7 @@ fn write_tasks(path: &Path, tasks: &[Task]) -> Result<(), StoreError> {
         tasks,
     };
     let bytes = serde_json::to_vec(&document).map_err(|e| StoreError::Io(e.to_string()))?;
-    let mut draft = path.as_os_str().to_owned();
-    draft.push(".tmp");
-    let draft = PathBuf::from(draft);
-    let mut file = File::create(&draft)?;
+    let (draft, mut file) = create_draft(path)?;
     let written = file.write_all(&bytes).and_then(|()| file.sync_all());
     drop(file);
     if let Err(error) = written.and_then(|()| std::fs::rename(&draft, path)) {
@@ -210,20 +208,38 @@ fn write_tasks(path: &Path, tasks: &[Task]) -> Result<(), StoreError> {
     Ok(())
 }
 
-/// Keeps the newest daily backups. `current` stays even if the clock has been set back.
-fn prune(folder: &Path, current: &Path) {
+/// A new file next to `path`. The folder may be the user's, so no existing file is reused.
+fn create_draft(path: &Path) -> std::io::Result<(PathBuf, File)> {
+    let mut number = 0u32;
+    loop {
+        let mut draft = path.as_os_str().to_owned();
+        draft.push(".yulist-tmp");
+        if number > 0 {
+            draft.push(format!("-{number}"));
+        }
+        match File::create_new(&draft) {
+            Ok(file) => return Ok((draft.into(), file)),
+            Err(e) if e.kind() == ErrorKind::AlreadyExists => number += 1,
+            Err(e) => return Err(e),
+        }
+    }
+}
+
+/// Keeps the newest daily backups up to `today`. Later-dated ones, left by a clock that ran
+/// ahead, are neither counted nor removed.
+fn prune(folder: &Path, today: Date) {
     let Ok(entries) = std::fs::read_dir(folder) else {
         return;
     };
-    let mut older: Vec<(Date, PathBuf)> = entries
+    let mut kept: Vec<(Date, PathBuf)> = entries
         .filter_map(|entry| {
             let path = entry.ok()?.path();
             let date = daily_date(path.file_name()?.to_str()?)?;
-            (path != current).then_some((date, path))
+            (date <= today).then_some((date, path))
         })
         .collect();
-    older.sort_by(|a, b| b.cmp(a));
-    for (_, path) in older.into_iter().skip(DAILY_KEPT - 1) {
+    kept.sort_by(|a, b| b.cmp(a));
+    for (_, path) in kept.into_iter().skip(DAILY_KEPT) {
         // The new backup is already safe; a leftover file is retried next time.
         let _ = std::fs::remove_file(path);
     }

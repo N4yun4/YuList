@@ -100,12 +100,32 @@ fn export_import_round_trip() {
 }
 
 #[test]
+fn export_does_not_touch_files_that_look_like_its_draft() {
+    let (dir, store) = filled();
+    let folder = dir.path().join("out");
+    fs::create_dir(&folder).unwrap();
+    fs::write(folder.join("export.json.tmp"), "mine").unwrap();
+    fs::write(folder.join("export.json.yulist-tmp"), "also mine").unwrap();
+
+    export(&store, &folder.join("export.json")).unwrap();
+
+    assert_eq!(
+        names(&folder),
+        ["export.json", "export.json.tmp", "export.json.yulist-tmp"]
+    );
+    let read = |name: &str| fs::read_to_string(folder.join(name)).unwrap();
+    assert_eq!(read("export.json.tmp"), "mine");
+    assert_eq!(read("export.json.yulist-tmp"), "also mine");
+}
+
+#[test]
 fn failed_export_leaves_nothing_behind() {
     let (dir, store) = filled();
     let target = dir.path().join("taken");
     fs::create_dir(&target).unwrap();
+    let before = names(dir.path());
     assert!(export(&store, &target).is_err());
-    assert!(!dir.path().join("taken.tmp").exists());
+    assert_eq!(names(dir.path()), before);
 }
 
 #[test]
@@ -131,15 +151,20 @@ fn daily_backup_once_and_keeps_seven() {
 }
 
 #[test]
-fn backup_just_written_survives_a_clock_set_back() {
+fn future_dated_backups_do_not_crowd_out_real_days() {
     let (dir, store) = filled();
     for n in 10..17 {
         daily_backup(&store, dir.path(), date(2027, 2, n)).unwrap();
     }
-    assert_eq!(daily_backup(&store, dir.path(), date(2027, 1, 1)), Ok(true));
-    let names = names(&dir.path().join("backups"));
-    assert_eq!(names.len(), 7);
-    assert!(names.contains(&"yulist-2027-01-01.json".to_string()));
+    for n in 1..=9 {
+        assert_eq!(daily_backup(&store, dir.path(), date(2027, 1, n)), Ok(true));
+    }
+
+    let mut expected: Vec<String> = (3..=9)
+        .map(|n| format!("yulist-2027-01-0{n}.json"))
+        .collect();
+    expected.extend((10..17).map(|n| format!("yulist-2027-02-{n}.json")));
+    assert_eq!(names(&dir.path().join("backups")), expected);
 }
 
 #[test]
@@ -234,8 +259,19 @@ fn rejects_duplicate_ids() {
 
 #[test]
 fn rejects_reserved_id() {
-    let content = document(|d| d["tasks"][0]["id"] = json!(u64::MAX));
-    assert_rejected(&content, ImportError::Invalid);
+    for id in [u64::MAX / 2 + 1, u64::MAX - 1, u64::MAX] {
+        let content = document(|d| d["tasks"][0]["id"] = json!(id));
+        assert_rejected(&content, ImportError::Invalid);
+    }
+}
+
+#[test]
+fn accepts_the_largest_allowed_id() {
+    let (dir, store) = filled();
+    let content = document(|d| d["tasks"][0]["id"] = json!(u64::MAX / 2));
+    let path = write(dir.path(), &content);
+    assert_eq!(import(&store, &path, dir.path(), now()), Ok(1));
+    assert_eq!(store.next_id(), Ok(u64::MAX / 2 + 1));
 }
 
 #[test]
