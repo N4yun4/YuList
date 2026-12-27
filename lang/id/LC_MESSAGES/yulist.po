@@ -342,6 +342,9 @@ msgstr "Cadangan dibuat lebih dulu."
 msgid "Delete all"
 msgstr "Hapus semua"
 
+msgid "Day view"
+msgstr "Tampilan Hari"
+
 msgid "Go to today"
 msgstr "Ke hari ini"
 

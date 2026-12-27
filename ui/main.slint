@@ -67,9 +67,15 @@ export component MainWindow inherits Window {
         // Before the text fields, which have no use for these.
         capture-key-pressed(event) => {
             if (!root.ready || root.asking) { return reject; }
-            if (event.modifiers.control && !event.modifiers.alt && !event.modifiers.shift && event.text == ",") {
-                if (App.view != View.settings) { App.open-settings(); }
-                return accept;
+            if (event.modifiers.control && !event.modifiers.alt && !event.modifiers.shift) {
+                if (event.text == ",") {
+                    if (App.view != View.settings) { App.open-settings(); }
+                    return accept;
+                }
+                if (event.text == "1") {
+                    if (App.view != View.day) { App.open-day(); }
+                    return accept;
+                }
             }
             if (App.view != View.day) { return reject; }
             if (event.modifiers.control && !event.modifiers.alt && !event.modifiers.shift) {

@@ -23,6 +23,8 @@ export struct CalendarDay {
 /// What Rust shows and what the user asks for.
 export global App {
     in-out property <View> view;
+    /// Saves what is typed first, like every way to another view.
+    callback open-day();
     /// Stays in the day view if the open task holds text that cannot be saved.
     callback open-settings();
     in property <StartProblem> problem;

@@ -200,6 +200,7 @@ impl Bridge {
             )+};
         }
         on! { app:
+            on_open_day() => open_day;
             on_open_settings() => open_settings;
             on_step_day(days) => step_day;
             on_go_today() => go_today;
@@ -322,6 +323,8 @@ impl Bridge {
     }
 
     fn tick(&self, now: DateTime) {
+        // Before the backup, which then has the note as well.
+        self.save_note();
         let Some((rolled, backup)) = self.state.borrow_mut().as_mut().map(|state| {
             let rolled = state.clock(now);
             let backup = store::daily_backup(state.store(), &self.dir, state.today());
@@ -330,7 +333,6 @@ impl Bridge {
             return;
         };
         if rolled {
-            self.save_detail();
             self.refresh();
         }
         let failed_before = self.backup_failed.replace(backup.is_err());
@@ -345,6 +347,12 @@ impl Bridge {
     }
 
     // The day
+
+    /// Text that cannot be saved is no reason to stay elsewhere: this is where it is.
+    fn open_day(&self) {
+        self.leave_detail();
+        self.ui(|_, app| app.set_view(View::Day));
+    }
 
     fn step_day(&self, days: i32) {
         self.change_day(|state| state.step(days.into()));

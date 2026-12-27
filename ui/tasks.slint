@@ -150,7 +150,8 @@ export component TaskList inherits FocusScope {
     }
     public function start-over() {
         list.content-y = 0px;
-        if (self.has-focus) { root.choose(0); }
+        // An open task stays open: choosing a row would open that one instead.
+        if (self.has-focus && !App.detail-open) { root.choose(0); }
     }
     public function step(by: int) {
         root.choose(App.current + by);
@@ -164,7 +165,7 @@ export component TaskList inherits FocusScope {
 
     focus-gained(reason) => {
         root.ring = reason != FocusReason.pointer-click;
-        if (App.current < 0) { root.choose(0); }
+        if (App.current < 0 && !App.detail-open) { root.choose(0); }
     }
     key-pressed(event) => {
         if (App.tasks.length == 0) { return reject; }

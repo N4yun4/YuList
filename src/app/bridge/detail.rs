@@ -4,7 +4,7 @@ use jiff::ToSpan;
 use jiff::civil::Weekday;
 use slint::{ModelRc, SharedString};
 
-use super::{Bridge, TitleIssue, date_of, issue};
+use super::{Bridge, Notice, TitleIssue, date_of, issue};
 use crate::app::calendar::Calendar;
 use crate::app::{ActionError, AppState, locale};
 use crate::domain::{Period, Task, TitleError, clean_title};
@@ -152,6 +152,39 @@ impl Bridge {
         }
         self.finish(error.as_ref());
         error.is_none()
+    }
+
+    /// Stores a note that is still being typed, in case the app never gets to the end of it.
+    /// The panel stays as it is. The title is not touched: half of one is of no use.
+    pub(super) fn save_note(&self) {
+        let note = self.ui(|_, app| {
+            // This edit would take the undo which that message offers.
+            let waits = app.get_notice() == Notice::TaskDeleted;
+            (app.get_detail_open() && !waits).then(|| app.get_detail_note())
+        });
+        let Some(note) = note else { return };
+        let loaded = self.loaded.borrow().clone();
+        let Some((title, _)) = loaded.filter(|(_, stored)| *stored != note) else {
+            return;
+        };
+        let result = match self.detail_task() {
+            Ok(Some(task)) => self.state.borrow_mut().as_mut().map(|state| {
+                let date = date_of(&task, state);
+                state.edit(task.id, &task.title, &note, task.important, date)
+            }),
+            Ok(None) => None,
+            Err(error) => Some(Err(error.into())),
+        };
+        match result {
+            Some(Ok(())) => {
+                self.loaded.replace(Some((title, note)));
+                if self.ui(|_, app| app.get_notice() == Notice::SaveFailed) {
+                    self.dismiss_notice();
+                }
+            }
+            Some(Err(error)) => self.finish(Some(&error)),
+            None => {}
+        }
     }
 
     // The calendar

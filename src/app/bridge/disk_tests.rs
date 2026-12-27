@@ -202,6 +202,21 @@ fn a_restore_that_fails_anywhere_leaves_the_damaged_file_in_place() {
 }
 
 #[test]
+fn a_note_that_the_clock_cannot_save_stays_in_the_panel() {
+    let (dir, ui) = start(&["a"]);
+    set_width(&ui, 960.);
+    type_note(&ui, "typed text");
+    disk::fail_after(0);
+    ui.tick(super::now());
+    assert!(shown(&ui, NOT_SAVED));
+    assert_eq!(field(&ui, "Note"), "typed text");
+    // The disk works again.
+    ui.tick(super::now());
+    assert!(!shown(&ui, NOT_SAVED));
+    assert_eq!(saved(dir.path(), ui)[0].note, "typed text");
+}
+
+#[test]
 fn an_undo_that_could_not_be_written_can_be_tried_again() {
     let (dir, ui) = start(&["a", "b"]);
     press(&ui, Key::DownArrow);

@@ -1085,3 +1085,152 @@ fn the_window_carries_the_app_icon() {
     // The window system gets these pixels; without a decoder there would be none.
     assert!(icon.to_rgba8().is_some());
 }
+
+/// Moves the open task to a neighbouring day of the same month, with the mouse only.
+fn move_to_a_neighbouring_day(ui: &Ui) {
+    let english = locale::pick(Some("en"), &[]);
+    let day = today();
+    click(&calendar_button(ui, &locale::day_title(english, day)));
+    let step = if day.last_of_month() == day { -1 } else { 1 };
+    let target = locale::day_title(english, day + step.days());
+    click(&button(ui, &target));
+    wait(Duration::from_millis(20));
+}
+
+fn button(ui: &Ui, label: &str) -> ElementHandle {
+    let mut buttons = by_role(ui, AccessibleRole::Button).into_iter();
+    buttons
+        .find(|button| button.accessible_label().is_some_and(|name| name == label))
+        .unwrap_or_else(|| panic!("no button {label:?}"))
+}
+
+#[test]
+fn the_open_task_stays_open_when_it_leaves_the_day_by_mouse() {
+    let (_dir, ui) = start(&["first", "moves"]);
+    set_width(&ui, 960.);
+    click(&list_rows(&ui)[1]);
+    move_to_a_neighbouring_day(&ui);
+    assert_eq!(rows(&ui), ["first"]);
+    assert_eq!(field(&ui, "Title"), "moves");
+    // Away to another program and back.
+    set_active(&ui, true);
+    set_active(&ui, false);
+    set_active(&ui, true);
+    assert_eq!(field(&ui, "Title"), "moves");
+    // The arrows still reach the list.
+    press(&ui, Key::DownArrow);
+    assert_eq!(field(&ui, "Title"), "first");
+}
+
+/// One task today and one tomorrow, side by side with the details.
+fn today_and_tomorrow() -> (tempfile::TempDir, Ui) {
+    testing::init_no_event_loop();
+    let dir = tempfile::tempdir().unwrap();
+    seed(dir.path(), english(), &["for today"]);
+    let store = Store::open(dir.path()).unwrap();
+    let mut app = AppState::open(store, ZonedDateTime::now().datetime()).unwrap();
+    app.step(1);
+    app.add("for tomorrow", Timestamp::now()).unwrap();
+    drop(app);
+    let ui = open(dir.path());
+    set_width(&ui, 960.);
+    (dir, ui)
+}
+
+#[test]
+fn the_open_task_stays_open_when_a_new_day_begins() {
+    let (_dir, ui) = today_and_tomorrow();
+    click(&list_rows(&ui)[0]);
+    ui.tick(today().tomorrow().unwrap().at(0, 1, 0, 0));
+    wait(Duration::from_millis(20));
+    assert_eq!(rows(&ui), ["for tomorrow"]);
+    assert_eq!(field(&ui, "Title"), "for today");
+}
+
+#[test]
+fn the_open_task_stays_open_when_undo_goes_to_another_day() {
+    let (_dir, ui) = today_and_tomorrow();
+    press(&ui, Key::DownArrow);
+    press(&ui, Key::Space);
+    press_with(&ui, Key::Alt, Key::RightArrow);
+    click(&list_rows(&ui)[0]);
+    press_with(&ui, Key::Control, 'z');
+    wait(Duration::from_millis(20));
+    assert_eq!(rows(&ui), ["for today"]);
+    assert_eq!(field(&ui, "Title"), "for tomorrow");
+}
+
+/// Opens the first task with the keyboard and goes on to its note.
+fn go_to_the_note(ui: &Ui) {
+    press(ui, Key::DownArrow);
+    press(ui, Key::Return);
+    // Date and Important come between the title and the note.
+    for _ in 0..3 {
+        press(ui, Key::Tab);
+    }
+}
+
+#[test]
+fn the_clock_saves_a_note_that_is_still_being_typed() {
+    let (dir, ui) = start(&["title"]);
+    set_width(&ui, 960.);
+    go_to_the_note(&ui);
+    type_text(&ui, "note");
+    press(&ui, Key::LeftArrow);
+    ui.tick(ZonedDateTime::now().datetime());
+    wait(Duration::from_millis(20));
+    // Neither the keyboard nor the cursor has moved.
+    type_text(&ui, "xy");
+    assert_eq!(field(&ui, "Note"), "notxye");
+    ui.tick(ZonedDateTime::now().datetime());
+    // The process ends without the window being closed.
+    assert_eq!(saved(dir.path(), ui)[0].note, "notxye");
+}
+
+#[test]
+fn the_clock_leaves_a_title_that_is_being_typed_alone() {
+    let (dir, ui) = start(&["buy"]);
+    set_width(&ui, 960.);
+    press(&ui, Key::DownArrow);
+    press(&ui, Key::Return);
+    one(&ui, "Note").set_accessible_value("typed text");
+    press_with(&ui, Key::Control, Key::End);
+    type_text(&ui, " ");
+    ui.tick(ZonedDateTime::now().datetime());
+    wait(Duration::from_millis(20));
+    assert_eq!(field(&ui, "Title"), "buy ");
+    type_text(&ui, "milk");
+    assert_eq!(field(&ui, "Title"), "buy milk");
+    ui.tick(ZonedDateTime::now().datetime());
+    assert_eq!(field(&ui, "Title"), "buy milk");
+    let task = saved(dir.path(), ui).remove(0);
+    assert_eq!(task.title, "buy");
+    assert_eq!(task.note, "typed text");
+}
+
+#[test]
+fn the_clock_does_not_take_the_undo_of_a_deletion_away() {
+    let (dir, ui) = start(&["A", "B"]);
+    set_width(&ui, 960.);
+    press(&ui, Key::DownArrow);
+    press(&ui, Key::Delete);
+    go_to_the_note(&ui);
+    type_text(&ui, "typed text");
+    ui.tick(ZonedDateTime::now().datetime());
+    click(&one(&ui, "Undo"));
+    assert_eq!(rows(&ui), ["A", "B"]);
+
+    // Once the message has gone, the note is saved.
+    press(&ui, Key::Escape);
+    press(&ui, Key::Home);
+    press(&ui, Key::Delete);
+    go_to_the_note(&ui);
+    type_text(&ui, "!");
+    ui.tick(ZonedDateTime::now().datetime());
+    assert!(shown(&ui, "Undo"));
+    wait(Duration::from_millis(6100));
+    ui.tick(ZonedDateTime::now().datetime());
+    let tasks = saved(dir.path(), ui);
+    assert_eq!(tasks.len(), 1);
+    assert_eq!(tasks[0].note, "typed text!");
+}

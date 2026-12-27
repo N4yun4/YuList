@@ -14,7 +14,7 @@ use jiff::{Timestamp, ToSpan, ZonedDateTime};
 use slint::ComponentHandle;
 use slint::platform::{Key, WindowEvent};
 use tempfile::TempDir;
-use yulist::app::bridge::{App, Theme, Ui, build, build_with};
+use yulist::app::bridge::{App, Theme, Ui, View, build, build_with};
 use yulist::app::{AppState, locale};
 use yulist::domain::Task;
 use yulist::platform::autostart;
@@ -902,4 +902,47 @@ fn a_new_start_of_the_day_keeps_the_chosen_day_and_the_open_task() {
     let later = tasks.iter().find(|task| task.title == "later").unwrap();
     assert_eq!(later.note, "typed text");
     assert_eq!(stored(dir.path()).day_start_hour, 6);
+}
+
+#[test]
+fn ctrl_1_opens_the_day_view() {
+    let (_dir, ui) = start(&["one"]);
+    open_settings(&ui, "Appearance");
+    press_with(&ui, Key::Control, '1');
+    wait(Duration::from_millis(20));
+    assert!(!shown(&ui, "Back"));
+    // The keyboard came along.
+    press(&ui, Key::DownArrow);
+    press(&ui, Key::Return);
+    assert_eq!(field(&ui, "Title"), "one");
+
+    // On the day view it changes nothing, not even the title being typed.
+    type_text(&ui, " ");
+    let typed = field(&ui, "Title");
+    press_with(&ui, Key::Control, '1');
+    assert_eq!(field(&ui, "Title"), typed);
+
+    open_settings(&ui, "Shortcuts");
+    assert_eq!(value(&ui, "Day view"), "Ctrl+1");
+    open_settings(&ui, "Data");
+    click(&button(&ui, "Delete all tasks"));
+    press_with(&ui, Key::Control, '1');
+    assert!(shown(&ui, DELETE_ALL), "the question comes first");
+}
+
+#[test]
+fn ctrl_1_goes_to_a_title_that_cannot_be_saved() {
+    let (_dir, ui) = start(&["old"]);
+    press(&ui, Key::DownArrow);
+    press(&ui, Key::Return);
+    one(&ui, "Title").set_accessible_value("y".repeat(201));
+    // The app itself does not open the settings over such a title.
+    ui.window().global::<App>().set_view(View::Settings);
+    wait(Duration::from_millis(20));
+    press_with(&ui, Key::Control, '1');
+    wait(Duration::from_millis(20));
+    assert!(shown(&ui, "Titles can have at most 200 characters"));
+    press_with(&ui, Key::Control, Key::End);
+    press(&ui, Key::Backspace);
+    assert_eq!(field(&ui, "Title").len(), 200);
 }

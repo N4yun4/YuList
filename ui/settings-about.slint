@@ -32,6 +32,7 @@ component Key inherits Rectangle {
 export component ShortcutsPage inherits VerticalLayout {
     property <[Shortcut]> shortcuts: [
         { action: @tr("Add task"), first: "Ctrl", second: "N" },
+        { action: @tr("Day view"), first: "Ctrl", second: "1" },
         { action: @tr("Go to today"), first: "Ctrl", second: "T" },
         { action: @tr("Previous day"), first: "Alt", second: "←" },
         { action: @tr("Next day"), first: "Alt", second: "→" },
