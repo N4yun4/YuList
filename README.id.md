@@ -104,7 +104,7 @@ dengan toolchain GNU. Exe rilis dibangun dengan MSVC, jadi angkanya bisa sedikit
 
 | | Hasil ukur | Target |
 |---|---|---|
-| Ukuran exe | 17,4 MB | paling besar 20 MB |
+| Ukuran exe | 17,7 MB | paling besar 20 MB |
 | Dari dibuka sampai gambar pertama, median 8 kali | 124 ms | paling lama 500 ms |
 | Buka pertama kali setelah dibangun | 603 ms | paling lama 500 ms |
 | Memori pribadi, 25 detik setelah dibuka | 8,0 MB | paling besar 40 MB |

@@ -98,7 +98,7 @@ GNU toolchain. A released exe is built with MSVC, so its numbers can differ some
 
 | | Measured | Target |
 |---|---|---|
-| Exe size | 17.4 MB | 20 MB or less |
+| Exe size | 17.7 MB | 20 MB or less |
 | Start to first frame, median of 8 | 124 ms | 500 ms or less |
 | First start right after building | 603 ms | 500 ms or less |
 | Private memory, 25 s after start | 8.0 MB | 40 MB or less |
