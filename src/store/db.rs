@@ -1,6 +1,8 @@
 use std::path::Path;
 
-use redb::{Database, ReadableDatabase, ReadableTable, Table, TableDefinition, TableError};
+use redb::{
+    Builder, Database, ReadableDatabase, ReadableTable, Table, TableDefinition, TableError,
+};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
@@ -85,10 +87,10 @@ impl Store {
             db: open_database(dir)?,
         };
         match store.schema()? {
-            None => store.initialize()?,
             Some(SCHEMA) => {}
             Some(newer) if newer > SCHEMA => return Err(StoreError::TooNew(newer)),
-            Some(_) => return Err(StoreError::Corrupt),
+            // A real database always has a schema, so never write one over what is there.
+            _ => return Err(StoreError::Corrupt),
         }
         Ok(store)
     }
@@ -200,41 +202,21 @@ impl Store {
             Err(error) => Err(error.into()),
         }
     }
-
-    fn initialize(&self) -> Result<(), StoreError> {
-        let txn = self.db.begin_write()?;
-        {
-            txn.open_table(TASKS)?;
-            txn.open_table(BY_PERIOD)?;
-            let mut meta = txn.open_table(META)?;
-            write(&mut meta, "schema", &SCHEMA)?;
-            write(&mut meta, "next_id", &1u64)?;
-        }
-        txn.commit()?;
-        Ok(())
-    }
 }
 
 /// redb reports a file killed halfway through its creation as damaged, so a new database must
 /// not appear under its real name until it is whole.
 fn open_database(dir: &Path) -> Result<Database, StoreError> {
-    let create = |path: &Path| -> Result<Database, StoreError> {
-        // Without the check redb trusts the file and may panic on damage, and with panic=abort
-        // that would end the app before it could offer a backup.
-        Ok(Database::builder()
-            .set_cache_size(CACHE_BYTES)
-            .set_check_integrity_on_open(true)
-            .create(path)?)
-    };
     let file = dir.join(FILE);
     if file.try_exists()? {
-        return create(&file);
+        return open_existing(&file);
     }
     let draft = dir.join(DRAFT);
-    let db = match create(&draft) {
+    let create = || -> Result<Database, StoreError> { Ok(builder().create(&draft)?) };
+    let db = match create() {
         Err(StoreError::Corrupt) => {
             std::fs::remove_file(&draft)?;
-            create(&draft)?
+            create()?
         }
         other => other?,
     };
@@ -242,10 +224,39 @@ fn open_database(dir: &Path) -> Result<Database, StoreError> {
     if file.try_exists()? {
         drop(db);
         std::fs::remove_file(&draft)?;
-        return create(&file);
+        return open_existing(&file);
     }
+    initialize(&db)?;
     std::fs::rename(&draft, &file)?;
     Ok(db)
+}
+
+fn builder() -> Builder {
+    let mut builder = Database::builder();
+    // Without the check redb trusts the file and may panic on damage, and with panic=abort
+    // that would end the app before it could offer a backup.
+    builder
+        .set_cache_size(CACHE_BYTES)
+        .set_check_integrity_on_open(true);
+    builder
+}
+
+/// Unlike `create`, `open` refuses an empty file instead of starting a new database in it.
+fn open_existing(file: &Path) -> Result<Database, StoreError> {
+    Ok(builder().open(file)?)
+}
+
+fn initialize(db: &Database) -> Result<(), StoreError> {
+    let txn = db.begin_write()?;
+    {
+        txn.open_table(TASKS)?;
+        txn.open_table(BY_PERIOD)?;
+        let mut meta = txn.open_table(META)?;
+        write(&mut meta, "schema", &SCHEMA)?;
+        write(&mut meta, "next_id", &1u64)?;
+    }
+    txn.commit()?;
+    Ok(())
 }
 
 type Tasks<'txn> = Table<'txn, u64, &'static [u8]>;

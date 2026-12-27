@@ -206,6 +206,64 @@ fn undecodable_record_is_corrupt_not_a_panic() {
 }
 
 #[test]
+fn empty_file_is_corrupt_and_stays_empty() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("yulist.redb");
+    std::fs::write(&file, b"").unwrap();
+
+    assert!(matches!(Store::open(dir.path()), Err(StoreError::Corrupt)));
+    assert_eq!(std::fs::read(&file).unwrap(), b"");
+}
+
+#[test]
+fn database_without_a_schema_is_corrupt_and_unchanged() {
+    let record = serde_json::to_vec(&task(7, 1, 0)).unwrap();
+    let no_meta = tempfile::tempdir().unwrap();
+    put_raw(no_meta.path(), TASKS, 7, &record);
+    let no_schema = tempfile::tempdir().unwrap();
+    put_raw(no_schema.path(), META, "next_id", b"8");
+
+    assert!(matches!(
+        Store::open(no_meta.path()),
+        Err(StoreError::Corrupt)
+    ));
+    assert!(matches!(
+        Store::open(no_schema.path()),
+        Err(StoreError::Corrupt)
+    ));
+
+    // redb itself rewrites bookkeeping pages on open, so compare what is stored, not the bytes.
+    let db = Database::open(no_meta.path().join("yulist.redb")).unwrap();
+    let txn = db.begin_read().unwrap();
+    assert_eq!(txn.list_tables().unwrap().count(), 1);
+    let tasks = txn.open_table(TASKS).unwrap();
+    assert_eq!(tasks.get(7).unwrap().unwrap().value(), record);
+
+    let db = Database::open(no_schema.path().join("yulist.redb")).unwrap();
+    let txn = db.begin_read().unwrap();
+    assert_eq!(txn.list_tables().unwrap().count(), 1);
+    let meta = txn.open_table(META).unwrap();
+    assert!(meta.get("schema").unwrap().is_none());
+    assert_eq!(meta.get("next_id").unwrap().unwrap().value(), b"8");
+}
+
+#[test]
+fn failed_apply_changes_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    drop(Store::open(dir.path()).unwrap());
+    put_raw(dir.path(), TASKS, 1, b"{}");
+    let store = Store::open(dir.path()).unwrap();
+
+    assert_eq!(
+        store.apply(&[Change::Put(task(2, 1, 0)), Change::Delete(1)]),
+        Err(StoreError::Corrupt)
+    );
+    assert_eq!(store.get(2), Ok(None));
+    assert_eq!(store.in_period(day(1)), Ok(vec![]));
+    assert_eq!(store.next_id(), Ok(1));
+}
+
+#[test]
 fn second_open_is_in_use() {
     let dir = tempfile::tempdir().unwrap();
     let _first = Store::open(dir.path()).unwrap();
@@ -304,7 +362,13 @@ fn damaged_file_is_corrupt_and_never_panics() {
         let read = Store::open(dir.path()).and_then(|store| store.all());
         match read {
             Ok(read) => assert!(read == tasks, "offset {offset}: tasks changed"),
-            Err(StoreError::Corrupt) => corrupt += 1,
+            Err(StoreError::Corrupt) => {
+                assert!(
+                    std::fs::read(&file).unwrap() == damaged,
+                    "offset {offset}: damaged file was rewritten"
+                );
+                corrupt += 1;
+            }
             Err(other) => panic!("offset {offset}: {other:?}"),
         }
         assert!(file.exists(), "offset {offset}: file gone");

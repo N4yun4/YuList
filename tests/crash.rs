@@ -1,8 +1,11 @@
+use std::collections::HashSet;
 use std::io::Read;
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use jiff::civil::date;
+use yulist::domain::Period;
 use yulist::store::Store;
 
 /// Runs the writer, kills it after `delay`, and returns the ids it acknowledged.
@@ -32,6 +35,25 @@ fn write_then_kill(dir: &Path, delay: Duration) -> Vec<u64> {
         .collect()
 }
 
+/// Every acknowledged task is readable, listed on its day, and its id will not be handed out again.
+fn assert_kept(store: &Store, acknowledged: &[u64], context: &str) {
+    let listed: HashSet<u64> = store
+        .in_period(Period::Day(date(2027, 1, 1)))
+        .unwrap()
+        .iter()
+        .map(|task| task.id)
+        .collect();
+    let next_id = store.next_id().unwrap();
+    for &id in acknowledged {
+        assert!(
+            store.get(id).unwrap().is_some(),
+            "{context}: task {id} was lost"
+        );
+        assert!(listed.contains(&id), "{context}: task {id} is not listed");
+        assert!(next_id > id, "{context}: id {id} would be reused");
+    }
+}
+
 /// A value in `0..span` that differs between rounds and between runs.
 fn jitter(round: u64, span: u64) -> u64 {
     let nanos = SystemTime::now()
@@ -51,12 +73,7 @@ fn acknowledged_tasks_survive_kill() {
 
         let store = Store::open(dir.path())
             .unwrap_or_else(|e| panic!("round {round}, after {delay:?}: {e:?}"));
-        for &id in &acknowledged {
-            assert!(
-                store.get(id).unwrap().is_some(),
-                "round {round}: task {id} was lost"
-            );
-        }
+        assert_kept(&store, &acknowledged, &format!("round {round}"));
     }
     assert!(!acknowledged.is_empty(), "no write was ever acknowledged");
     println!("{} acknowledged writes", acknowledged.len());
@@ -72,8 +89,6 @@ fn kill_while_the_database_is_created() {
 
         let store = Store::open(dir.path())
             .unwrap_or_else(|e| panic!("round {round}, after {delay:?}: {e:?}"));
-        for id in acknowledged {
-            assert!(store.get(id).unwrap().is_some());
-        }
+        assert_kept(&store, &acknowledged, &format!("round {round}"));
     }
 }
