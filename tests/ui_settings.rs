@@ -1,6 +1,8 @@
 //! The settings screen, used the way a person does.
 
 #[allow(dead_code)]
+mod approval;
+#[allow(dead_code)]
 mod drive;
 
 use std::path::{Path, PathBuf};
@@ -335,7 +337,7 @@ fn restore_backup_from_list() {
     click(&button(&ui, &label(-1)));
     click(&button(&ui, "Replace"));
     assert!(shown(&ui, "2 tasks restored"));
-    // What was there before is now in the list as well.
+    // What was there before is now in the list as well, and its question tells it apart.
     let backups = store::backups(dir.path());
     assert_eq!(backups[0].kind, store::BackupKind::BeforeImport);
     assert_eq!(backups[0].tasks, 1);
@@ -343,7 +345,23 @@ fn restore_backup_from_list() {
     let restore = restore
         .iter()
         .filter(|label| label.starts_with("Restore: "));
-    assert_eq!(restore.count(), 3);
+    let restore: Vec<_> = restore.collect();
+    assert_eq!(restore.len(), 3);
+    let asked = |name: &str| {
+        click(&button(&ui, name));
+        let texts = labels(&ui, AccessibleRole::Text);
+        click(&button(&ui, "Cancel"));
+        let start = "The backup from ";
+        texts
+            .into_iter()
+            .find(|text| text.starts_with(start))
+            .unwrap()
+    };
+    let time = locale::time_of_day(locale::pick(Some("en"), &[]), backups[0].time.unwrap());
+    let before = format!("{} (Before replacing, {time})", day(0));
+    assert!(asked(restore[0]).contains(&before), "{}", asked(restore[0]));
+    let daily = format!("{} (Daily)", day(0));
+    assert!(asked(restore[1]).contains(&daily), "{}", asked(restore[1]));
     press(&ui, Key::Escape);
     assert_eq!(rows(&ui), ["one", "two"]);
 }
@@ -707,4 +725,168 @@ fn narrowing_the_window_leaves_the_keyboard_in_the_settings() {
     wait(Duration::from_millis(20));
     press(&ui, Key::Escape);
     assert!(!shown(&ui, "Back"));
+}
+
+/// Tasks with a daily backup of each of the last days, and the settings on the oldest one.
+fn on_the_oldest_backup(days: i32) -> (TempDir, Ui) {
+    testing::init_no_event_loop();
+    let dir = tempfile::tempdir().unwrap();
+    seed(dir.path(), english(), &["one", "two"]);
+    let store = Store::open(dir.path()).unwrap();
+    for age in (1..=days).rev() {
+        store::daily_backup(&store, dir.path(), today() - age.days()).unwrap();
+    }
+    drop(store);
+    let ui = open(dir.path());
+    // Open folder, Export and Import come before the list.
+    walk(&ui, 3, 3 + days as usize);
+    (dir, ui)
+}
+
+fn backups_shown(ui: &Ui) -> usize {
+    let buttons = labels(ui, AccessibleRole::Button);
+    buttons
+        .iter()
+        .filter(|label| label.starts_with("Restore: "))
+        .count()
+}
+
+#[test]
+fn a_backup_made_meanwhile_leaves_the_keyboard_where_it_is() {
+    let (_dir, ui) = on_the_oldest_backup(1);
+    ui.tick(ZonedDateTime::now().datetime());
+    wait(Duration::from_millis(20));
+    assert_eq!(backups_shown(&ui), 2);
+    press(&ui, Key::Space);
+    wait(Duration::from_millis(20));
+    let english = locale::pick(Some("en"), &[]);
+    let yesterday = locale::day_title(english, today() - 1.days());
+    let texts = labels(&ui, AccessibleRole::Text);
+    assert!(
+        texts
+            .iter()
+            .any(|text| text.starts_with(&format!("The backup from {yesterday}"))),
+        "{texts:?}"
+    );
+}
+
+#[test]
+fn a_backup_made_during_a_question_leaves_the_keyboard_in_the_question() {
+    let (_dir, ui) = on_the_oldest_backup(1);
+    press(&ui, Key::Space);
+    wait(Duration::from_millis(20));
+    ui.tick(ZonedDateTime::now().datetime());
+    wait(Duration::from_millis(20));
+    assert_eq!(backups_shown(&ui), 2);
+    press(&ui, Key::Escape);
+    wait(Duration::from_millis(20));
+    assert!(!shown(&ui, REPLACE));
+    // Back on the button that asked.
+    press(&ui, Key::Space);
+    wait(Duration::from_millis(20));
+    assert!(shown(&ui, REPLACE));
+}
+
+#[test]
+fn a_backup_that_goes_does_not_take_the_keyboard_along() {
+    let (_dir, ui) = on_the_oldest_backup(7);
+    ui.tick(ZonedDateTime::now().datetime());
+    wait(Duration::from_millis(20));
+    assert_eq!(backups_shown(&ui), 7);
+    press(&ui, Key::Escape);
+    assert!(!shown(&ui, "Back"));
+}
+
+#[test]
+fn a_message_that_leaves_by_itself_does_not_take_the_keyboard_along() {
+    let (_dir, ui) = start(&["one"]);
+    // Open folder, Export and Import come before it; there are no backups.
+    walk(&ui, 3, 4);
+    press(&ui, Key::Space);
+    wait(Duration::from_millis(20));
+    press(&ui, Key::Tab);
+    press(&ui, Key::Return);
+    wait(Duration::from_millis(20));
+    assert!(shown(&ui, "1 task deleted"));
+    press(&ui, Key::Tab);
+    wait(Duration::from_millis(6100));
+    assert!(!shown(&ui, "1 task deleted"));
+    press(&ui, Key::Escape);
+    assert!(!shown(&ui, "Back"));
+}
+
+#[test]
+fn a_switch_that_windows_overrules_says_so() {
+    const OFF: &str = "Windows has this switched off, under Settings > Apps > Startup.";
+    testing::init_no_event_loop();
+    let run = RunValue::new("approval");
+    let approval = approval::Approval::new(&run.0);
+    approval.switch(false);
+    let dir = tempfile::tempdir().unwrap();
+    seed(dir.path(), english(), &[]);
+    let ui = build_with(dir.path(), Some(&run.0)).unwrap();
+    ui.window().show().unwrap();
+    open_settings(&ui, "General");
+    assert!(!shown(&ui, OFF), "it is off here as well");
+    click(&one(&ui, "Open when Windows starts"));
+    assert!(is_on(&ui, "Open when Windows starts"));
+    assert!(shown(&ui, OFF));
+    // Switched on in Windows while the settings are open.
+    approval.switch(true);
+    ui.tick(ZonedDateTime::now().datetime());
+    assert!(!shown(&ui, OFF));
+    approval.switch(false);
+    show_section(&ui, "Tasks");
+    show_section(&ui, "General");
+    assert!(shown(&ui, OFF));
+    click(&one(&ui, "Open when Windows starts"));
+    assert!(!shown(&ui, OFF));
+}
+
+#[test]
+fn names_that_no_control_repeats_are_read_out() {
+    let (_dir, ui) = start(&[]);
+    open_settings(&ui, "Data");
+    let texts = labels(&ui, AccessibleRole::Text);
+    assert!(texts.iter().any(|text| text == "Data folder"), "{texts:?}");
+    assert!(texts.iter().any(|text| text == "Backups"), "{texts:?}");
+    assert!(!texts.iter().any(|text| text == "Delete all tasks"));
+    show_section(&ui, "About");
+    let texts = labels(&ui, AccessibleRole::Text);
+    assert!(texts.iter().any(|text| text == "YuList"), "{texts:?}");
+}
+
+#[test]
+fn a_new_start_of_the_day_keeps_the_chosen_day_and_the_open_task() {
+    let (dir, ui) = start(&["today"]);
+    set_width(&ui, 960.);
+    for _ in 0..3 {
+        press_with(&ui, Key::Alt, Key::RightArrow);
+    }
+    press_with(&ui, Key::Control, 'n');
+    type_text(&ui, "later");
+    press(&ui, Key::Return);
+    press(&ui, Key::Escape);
+    press(&ui, Key::Return);
+    one(&ui, "Note").set_accessible_value("typed text");
+    let app = ui.window().global::<App>();
+    let day = app.get_day_title();
+
+    open_settings(&ui, "General");
+    let english = locale::pick(Some("en"), &[]);
+    select(&ui, "A new day starts at", &locale::hour_of_day(english, 6));
+    press(&ui, Key::Escape);
+    assert_eq!(app.get_day_title(), day);
+    assert_eq!(rows(&ui), ["later"]);
+    assert_eq!(field(&ui, "Title"), "later");
+    assert_eq!(field(&ui, "Note"), "typed text");
+    // The task stays on its day, and the app goes on from there.
+    press_with(&ui, Key::Alt, Key::LeftArrow);
+    assert!(rows(&ui).is_empty());
+    press_with(&ui, Key::Alt, Key::RightArrow);
+    assert_eq!(rows(&ui), ["later"]);
+    let tasks = saved(dir.path(), ui);
+    let later = tasks.iter().find(|task| task.title == "later").unwrap();
+    assert_eq!(later.note, "typed text");
+    assert_eq!(stored(dir.path()).day_start_hour, 6);
 }

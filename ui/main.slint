@@ -14,6 +14,9 @@ export component MainWindow inherits Window {
     property <bool> ready: App.problem == StartProblem.none;
     property <bool> dark: Theme.dark;
     property <View> view: App.view;
+    property <Notice> notice: App.notice;
+    /// Outlives the message, as nothing tells when a focused button goes along with it.
+    property <bool> message-has-focus;
     property <bool> asking: Prefs.question != Question.none;
 
     title: "YuList";
@@ -33,6 +36,17 @@ export component MainWindow inherits Window {
     public function focus-detail-title() {
         day.focus-detail-title();
     }
+    public function take-focus() {
+        keys.focus();
+    }
+    function leave-message() {
+        root.message-has-focus = false;
+        if (App.view == View.day) {
+            day.focus-list();
+        } else {
+            keys.focus();
+        }
+    }
     init => { root.follow-theme(); }
     changed dark => { root.follow-theme(); }
     // Whatever had the keyboard may be gone now, and shortcuts need something focused.
@@ -44,6 +58,7 @@ export component MainWindow inherits Window {
         }
     }
     changed ready => { keys.focus(); }
+    changed notice => { if (root.message-has-focus) { root.leave-message(); } }
 
     keys := FocusScope {
         focus-on-tab-navigation: false;
@@ -153,13 +168,8 @@ export component MainWindow inherits Window {
                     width: min(self.preferred-width, self.room - 64px);
                     x: (self.room - self.width) / 2;
                     y: (self.on-day ? day.message-bottom : parent.height - 24px) - self.height;
-                    focus-lost => {
-                        if (self.on-day) {
-                            day.focus-list();
-                        } else {
-                            keys.focus();
-                        }
-                    }
+                    changed has-focus => { root.message-has-focus = self.has-focus; }
+                    focus-lost => { root.leave-message(); }
                 }
             }
         }

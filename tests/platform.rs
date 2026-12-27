@@ -1,3 +1,5 @@
+mod approval;
+
 use std::path::Path;
 
 use yulist::platform::{autostart, instance, shell};
@@ -47,6 +49,25 @@ fn autostart_reads_long_commands() {
 
     autostart::set(&value.0, Some(Path::new(&exe))).unwrap();
     assert_eq!(autostart::get(&value.0), Some(format!("\"{exe}\"")));
+}
+
+#[test]
+fn autostart_knows_when_the_user_switched_it_off_in_windows() {
+    let name = format!("YuList-test-approval-{}", std::process::id());
+    let approval = approval::Approval::new(&name);
+    assert!(!autostart::switched_off(&name), "never touched there");
+    approval.switch(false);
+    assert!(autostart::switched_off(&name));
+    approval.switch(true);
+    assert!(!autostart::switched_off(&name));
+    // Windows writes other even and odd numbers as well.
+    approval.write(&[7]);
+    assert!(autostart::switched_off(&name));
+    approval.write(&[6]);
+    assert!(!autostart::switched_off(&name));
+    approval.write(&[]);
+    assert!(!autostart::switched_off(&name));
+    assert!(!autostart::switched_off(&format!("{name}\0tail")));
 }
 
 #[test]

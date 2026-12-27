@@ -51,13 +51,29 @@ impl Bridge {
         }
         self.show_section(Section::General);
         self.ui(|_, app| app.set_view(View::Settings));
+        self.check_autostart();
     }
 
     pub(super) fn show_section(&self, section: Section) {
         self.ui(|window, _| window.global::<Prefs>().set_section(section));
-        if section == Section::Data {
-            self.list_backups();
+        self.check_autostart();
+        self.list_backups();
+    }
+
+    /// The user can switch the start of a program off in Windows itself, at any time.
+    pub(super) fn check_autostart(&self) {
+        if self.section_shown() == Some(Section::General) {
+            let name = self.run_value.as_deref();
+            let off = name.is_some_and(autostart::switched_off);
+            self.ui(|window, _| window.global::<Prefs>().set_autostart_overruled(off));
         }
+    }
+
+    /// The section on the screen, if the settings are.
+    pub(super) fn section_shown(&self) -> Option<Section> {
+        self.ui(|window, app| {
+            (app.get_view() == View::Settings).then(|| window.global::<Prefs>().get_section())
+        })
     }
 
     /// Shows `settings` in the controls.

@@ -292,6 +292,8 @@ export component SettingRow inherits Rectangle {
     in property <string> label;
     in property <string> hint;
     in property <TextWrap> hint-wrap: word-wrap;
+    /// Screen readers get the name as text. Not needed where a control has the same name.
+    in property <bool> read-out;
     /// There is no line above the first one.
     in property <bool> first;
     /// For lists without controls.
@@ -319,8 +321,11 @@ export component SettingRow inherits Rectangle {
             text: root.label;
             color: Theme.text;
             wrap: word-wrap;
-            // The control says it.
             accessible-role: none;
+            if root.read-out: Rectangle {
+                accessible-role: text;
+                accessible-label: root.label;
+            }
         }
         if root.hint != "": Text {
             text: root.hint;

@@ -437,3 +437,40 @@ fn links_lead_to_the_right_places() {
     );
     assert_eq!(target(Link::Slint), "https://slint.dev/");
 }
+
+#[test]
+fn an_export_that_cannot_read_the_tasks_does_not_blame_the_file() {
+    const NOT_WRITTEN: &str = "The file could not be written";
+    disk::turn_cache_off();
+    let (dir, ui) = start(&["a", "b"]);
+    let file = dir.path().join("out.json");
+    open_settings(&ui, "Data");
+    disk::set_gone(true);
+    ui.export_to(&file);
+    assert!(!shown(&ui, NOT_WRITTEN));
+    assert!(shown(&ui, "Your task file could not be opened"));
+    assert!(!file.exists());
+    disk::set_gone(false);
+    click(&one(&ui, "Try again"));
+    ui.export_to(&file);
+    assert!(shown(&ui, "2 tasks exported"));
+    assert_eq!(store::check(&file), Ok(2));
+}
+
+#[test]
+fn an_export_works_again_after_a_read_that_failed_once() {
+    disk::turn_cache_off();
+    let (dir, ui) = start(&["a"]);
+    let file = dir.path().join("out.json");
+    // Breaks the open file without the bridge hearing of it.
+    disk::fail_after(0);
+    let state = ui.bridge.state.borrow();
+    let store = state.as_ref().unwrap().store();
+    assert!(store.save_settings(&Settings::default()).is_err());
+    assert!(store.all().is_err());
+    drop(state);
+    ui.export_to(&file);
+    assert!(!shown(&ui, "The file could not be written"));
+    ui.export_to(&file);
+    assert!(shown(&ui, "1 task exported"));
+}

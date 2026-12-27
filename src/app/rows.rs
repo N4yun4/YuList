@@ -1,9 +1,26 @@
-//! Keeps the list model equal to the stored tasks while touching as little of it as possible.
+//! Keeps the list models equal to what is stored while touching as little of them as possible.
 
-use slint::{Model, VecModel};
+use slint::{Model, SharedString, VecModel};
 
-use super::bridge::TaskRow;
+use super::bridge::{BackupRow, TaskRow};
 use crate::domain::Task;
+
+/// A row of a list, told apart from the others by its id.
+pub trait Row: Clone + PartialEq + 'static {
+    fn id(&self) -> &SharedString;
+}
+
+impl Row for TaskRow {
+    fn id(&self) -> &SharedString {
+        &self.id
+    }
+}
+
+impl Row for BackupRow {
+    fn id(&self) -> &SharedString {
+        &self.id
+    }
+}
 
 pub fn row(task: &Task) -> TaskRow {
     TaskRow {
@@ -14,11 +31,11 @@ pub fn row(task: &Task) -> TaskRow {
     }
 }
 
-/// Replacing the whole model would rebuild every visible row, which loses hover and
-/// animations. Only the stretch between the unchanged ends is exchanged.
-pub fn sync(model: &VecModel<TaskRow>, new: Vec<TaskRow>) {
-    let old: Vec<_> = model.iter().map(|row| row.id).collect();
-    let same = |(old, new): &(&slint::SharedString, &TaskRow)| **old == new.id;
+/// Replacing the whole model would rebuild every visible row, which loses the
+/// keyboard focus, hover and animations. Only the stretch between the unchanged ends is exchanged.
+pub fn sync<R: Row>(model: &VecModel<R>, new: Vec<R>) {
+    let old: Vec<_> = model.iter().map(|row| row.id().clone()).collect();
+    let same = |(old, new): &(&SharedString, &R)| *old == new.id();
     let start = old.iter().zip(&new).take_while(same).count();
     let shorter = old.len().min(new.len());
     let end = old

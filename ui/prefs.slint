@@ -30,6 +30,7 @@ export struct Choices {
 }
 
 export struct BackupRow {
+    id: string,
     date: string,
     /// Empty for the daily ones.
     time: string,
@@ -52,7 +53,12 @@ export global Prefs {
     in property <string> version;
     callback open(link: Link);
 
+    /// Windows does not start the app, although it is asked to here.
+    in property <bool> autostart-overruled;
+
     in property <[BackupRow]> backups;
+    /// The id of the backup whose button has the keyboard. The row may be gone by now.
+    in-out property <string> focused-backup;
     callback export();
     callback import();
     callback restore(index: int);
@@ -62,8 +68,15 @@ export global Prefs {
     callback file-picked();
 
     in property <Question> question;
-    /// The file or the date the tasks would come from.
+    /// The file the tasks would come from, or the backup.
     in property <string> question-source;
+    in property <BackupRow> question-backup;
     in property <int> question-tasks;
     callback answer(yes: bool);
+
+    pure public function origin(backup: BackupRow) -> string {
+        return backup.reason == BackupReason.daily ? @tr("Daily")
+            : backup.reason == BackupReason.before-import ? @tr("Before replacing, {}", backup.time)
+            : @tr("Before deleting all, {}", backup.time);
+    }
 }

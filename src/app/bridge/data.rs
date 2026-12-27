@@ -4,12 +4,12 @@ use std::path::{Path, PathBuf};
 use std::sync::PoisonError;
 
 use jiff::Timestamp;
-use slint::{ComponentHandle, ModelRc, SharedString};
+use slint::{ComponentHandle, Model, SharedString};
 
 use super::{BackupReason, BackupRow, Bridge, Link, Notice, Prefs, Question, Section, View};
-use crate::app::locale;
+use crate::app::{locale, rows};
 use crate::platform::{shell, window as platform_window};
-use crate::store::{self, BackupKind, ImportError, Store};
+use crate::store::{self, Backup, BackupKind, ImportError, Store};
 
 const SOURCE: &str = "https://github.com/N4yun4/YuList";
 const RELEASES: &str = "https://github.com/N4yun4/YuList/releases";
@@ -71,13 +71,14 @@ impl Bridge {
     }
 
     pub(super) fn export_to(&self, path: &Path) {
-        let exported = self.state.borrow().as_ref().map(|state| {
-            store::export(state.store(), path)?;
-            Ok::<_, store::StoreError>(state.store().all()?.len())
-        });
-        match exported {
-            Some(Ok(count)) => self.report(Notice::TasksExported, count),
-            Some(Err(_)) => self.show_notice(Notice::ExportFailed),
+        let tasks = self.state.borrow().as_ref().map(|s| s.store().all());
+        match tasks {
+            Some(Ok(tasks)) => match store::write_tasks(path, &tasks) {
+                Ok(()) => self.report(Notice::TasksExported, tasks.len()),
+                Err(_) => self.show_notice(Notice::ExportFailed),
+            },
+            // Not the fault of the chosen file.
+            Some(Err(error)) => self.finish(Some(&error.into())),
             None => {}
         }
     }
@@ -94,8 +95,9 @@ impl Bridge {
             .ok()
             .and_then(|index| self.backups.borrow().get(index).cloned());
         if let Some(backup) = backup {
-            let date = locale::day_title(self.lang.get(), backup.date);
-            self.offer(Question::Restore, &backup.path, &date);
+            let row = self.backup_row(&backup);
+            self.ui(|window, _| window.global::<Prefs>().set_question_backup(row));
+            self.offer(Question::Restore, &backup.path, "");
         }
     }
 
@@ -216,36 +218,39 @@ impl Bridge {
 
     /// Reads the backups again, but only while they can be seen: it opens every file.
     pub(super) fn list_backups(&self) {
-        let visible = self.ui(|window, app| {
-            app.get_view() == View::Settings
-                && window.global::<Prefs>().get_section() == Section::Data
-        });
-        if !visible {
+        if self.section_shown() != Some(Section::Data) {
             return;
         }
         let backups = store::backups(&self.dir);
-        let lang = self.lang.get();
-        let rows: Vec<BackupRow> = backups
-            .iter()
-            .map(|backup| BackupRow {
-                date: locale::day_title(lang, backup.date).into(),
-                time: backup.time.map_or(SharedString::new(), |time| {
-                    locale::time_of_day(lang, time).into()
-                }),
-                reason: match backup.kind {
-                    BackupKind::Daily => BackupReason::Daily,
-                    BackupKind::BeforeImport => BackupReason::BeforeImport,
-                    BackupKind::BeforeWipe => BackupReason::BeforeWipe,
-                },
-                tasks: backup.tasks.try_into().unwrap_or(i32::MAX),
-            })
-            .collect();
+        let new: Vec<_> = backups.iter().map(|b| self.backup_row(b)).collect();
         self.backups.replace(backups);
+        rows::sync(&self.backup_rows, new);
         self.ui(|window, _| {
-            window
-                .global::<Prefs>()
-                .set_backups(ModelRc::from(rows.as_slice()));
+            let prefs = window.global::<Prefs>();
+            let focused = prefs.get_focused_backup();
+            if !focused.is_empty() && self.backup_rows.iter().all(|row| row.id != focused) {
+                prefs.set_focused_backup(SharedString::new());
+                window.invoke_take_focus();
+            }
         });
+    }
+
+    fn backup_row(&self, backup: &Backup) -> BackupRow {
+        let lang = self.lang.get();
+        let name = backup.path.file_name().unwrap_or_default();
+        BackupRow {
+            id: name.to_string_lossy().as_ref().into(),
+            date: locale::day_title(lang, backup.date).into(),
+            time: backup.time.map_or(SharedString::new(), |time| {
+                locale::time_of_day(lang, time).into()
+            }),
+            reason: match backup.kind {
+                BackupKind::Daily => BackupReason::Daily,
+                BackupKind::BeforeImport => BackupReason::BeforeImport,
+                BackupKind::BeforeWipe => BackupReason::BeforeWipe,
+            },
+            tasks: backup.tasks.try_into().unwrap_or(i32::MAX),
+        }
     }
 
     pub(super) fn open_link(&self, link: Link) {

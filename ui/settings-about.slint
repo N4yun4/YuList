@@ -61,6 +61,7 @@ export component AboutPage inherits VerticalLayout {
     SettingRow {
         first: true;
         label: "YuList";
+        read-out: true;
         hint: @tr("Version {}", Prefs.version);
     }
     source := SettingRow {
@@ -108,7 +109,7 @@ export component AboutPage inherits VerticalLayout {
             Pressable {
                 width: 100%;
                 height: 100%;
-                label: "Made with Slint";
+                label: @tr("Made with Slint");
                 clicked => { Prefs.open(Link.slint); }
             }
         }

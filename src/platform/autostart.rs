@@ -6,12 +6,15 @@ use std::path::Path;
 
 use windows_sys::Win32::Foundation::{ERROR_FILE_NOT_FOUND, ERROR_MORE_DATA, ERROR_SUCCESS};
 use windows_sys::Win32::System::Registry::{
-    HKEY_CURRENT_USER, REG_SZ, RRF_RT_REG_SZ, RegDeleteKeyValueW, RegGetValueW, RegSetKeyValueW,
+    HKEY_CURRENT_USER, REG_SZ, RRF_RT_REG_BINARY, RRF_RT_REG_SZ, RegDeleteKeyValueW, RegGetValueW,
+    RegSetKeyValueW,
 };
 
 use super::wide;
 
 const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
+const APPROVED_KEY: &str =
+    r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
 
 /// Registers `exe` under the value `name`, or removes the value when `exe` is `None`.
 pub fn set(name: &str, exe: Option<&Path>) -> io::Result<()> {
@@ -86,4 +89,29 @@ pub fn get(name: &str) -> Option<String> {
     let text = &buffer[..bytes as usize / 2];
     let text = text.strip_suffix(&[0]).unwrap_or(text);
     Some(String::from_utf16_lossy(text))
+}
+
+/// Whether the user switched the program `name` off in the Windows settings or the Task Manager.
+/// Windows then does not start it, whatever the Run key says. That choice is only read here.
+pub fn switched_off(name: &str) -> bool {
+    if name.contains('\0') {
+        return false;
+    }
+    let (key, name) = (wide(APPROVED_KEY), wide(name));
+    // Windows writes 12 bytes. The first one is odd for "off".
+    let mut data = [0u8; 64];
+    let mut bytes = size_of_val(&data) as u32;
+    // SAFETY: the strings are NUL-terminated and `bytes` is the size of `data`.
+    let status = unsafe {
+        RegGetValueW(
+            HKEY_CURRENT_USER,
+            key.as_ptr(),
+            name.as_ptr(),
+            RRF_RT_REG_BINARY,
+            std::ptr::null_mut(),
+            data.as_mut_ptr().cast(),
+            &mut bytes,
+        )
+    };
+    status == ERROR_SUCCESS && bytes > 0 && data[0] % 2 == 1
 }

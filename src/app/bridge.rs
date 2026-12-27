@@ -95,6 +95,7 @@ pub fn build_with(dir: &Path, run_value: Option<&str>) -> Result<Ui, StartError>
         message_timer: Timer::default(),
         theme_timer: Timer::default(),
         backups: RefCell::default(),
+        backup_rows: Rc::default(),
         asked: RefCell::default(),
         picking: Cell::new(None),
         picked: Arc::default(),
@@ -153,8 +154,9 @@ pub(crate) struct Bridge {
     message_timer: Timer,
     /// Runs only while the theme follows Windows.
     theme_timer: Timer,
-    /// The backups in the order the settings list them.
+    /// The backups in the order the settings list them, and their rows.
     backups: RefCell<Vec<Backup>>,
+    backup_rows: Rc<VecModel<BackupRow>>,
     /// The file the open question is about.
     asked: RefCell<Option<PathBuf>>,
     /// What the open file dialog is for. Its answer comes from another thread.
@@ -222,6 +224,7 @@ impl Bridge {
             on_try_again() => open_store;
         }
         let prefs = window.global::<Prefs>();
+        prefs.set_backups(ModelRc::from(self.backup_rows.clone()));
         prefs.set_version(env!("CARGO_PKG_VERSION").into());
         on! { prefs:
             on_show_section(section) => show_section;
@@ -337,6 +340,7 @@ impl Bridge {
         if backup == Ok(true) {
             self.list_backups();
         }
+        self.check_autostart();
         self.remember_place();
     }
 
@@ -487,8 +491,12 @@ impl Bridge {
     }
 
     fn show_notice(&self, notice: Notice) {
-        self.ui(|_, app| app.set_notice(notice));
-        if !is_good_news(notice) {
+        let good = is_good_news(notice);
+        self.ui(|_, app| {
+            app.set_notice_is_good(good);
+            app.set_notice(notice);
+        });
+        if !good {
             self.message_timer.stop();
             return;
         }

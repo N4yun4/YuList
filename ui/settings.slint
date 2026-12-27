@@ -94,6 +94,8 @@ component GeneralPage inherits VerticalLayout {
     }
     autostart := SettingRow {
         label: @tr("Open when Windows starts");
+        hint: Prefs.now.autostart && Prefs.autostart-overruled
+            ? @tr("Windows has this switched off, under Settings > Apps > Startup.") : "";
         Toggle {
             label: autostart.label;
             on: Prefs.now.autostart;
@@ -258,7 +260,7 @@ export component SettingsQuestion inherits ConfirmDialog {
     text: Prefs.question == Question.import
             ? @tr("{0} has {n} task. It takes the place of all your current tasks." | "{0} has {n} tasks. They take the place of all your current tasks." % Prefs.question-tasks, Prefs.question-source)
         : Prefs.question == Question.restore
-            ? @tr("The backup from {0} has {n} task. It takes the place of all your current tasks." | "The backup from {0} has {n} tasks. They take the place of all your current tasks." % Prefs.question-tasks, Prefs.question-source)
+            ? @tr("The backup from {0} has {n} task. It takes the place of all your current tasks." | "The backup from {0} has {n} tasks. They take the place of all your current tasks." % Prefs.question-tasks, Prefs.question-backup.date + " (" + Prefs.origin(Prefs.question-backup) + ")")
         : Prefs.question == Question.delete-all
             ? @tr("{n} task is deleted, on every day. Your settings stay." | "All {n} tasks are deleted, on every day. Your settings stay." % Prefs.question-tasks)
         : @tr("Every setting goes back to how it was at first, the language too. Your tasks stay.");

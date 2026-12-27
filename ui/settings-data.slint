@@ -1,17 +1,19 @@
 import { App } from "app.slint";
 import { TextButton } from "components.slint";
 import { AskButton, SettingRow } from "controls.slint";
-import { BackupReason, Link, Prefs, Question } from "prefs.slint";
+import { Link, Prefs, Question } from "prefs.slint";
 import { Theme } from "theme.slint";
 
 /// Where the tasks are, how they leave and come in, and what they were before.
 export component DataPage inherits VerticalLayout {
-    /// The row whose button opened the question.
-    property <int> asked: -1;
+    /// The backup whose button opened the question.
+    property <string> asked;
+    init => { Prefs.focused-backup = ""; }
 
     SettingRow {
         first: true;
         label: @tr("Data folder");
+        read-out: true;
         hint: App.data-folder;
         hint-wrap: char-wrap;
         TextButton {
@@ -38,6 +40,7 @@ export component DataPage inherits VerticalLayout {
     }
     SettingRow {
         label: @tr("Backups");
+        read-out: true;
         hint: @tr("Made by itself once a day, and before all tasks are replaced or deleted. The last 7 daily ones are kept.");
     }
     if Prefs.backups.length == 0: Rectangle {
@@ -71,10 +74,7 @@ export component DataPage inherits VerticalLayout {
                         wrap: word-wrap;
                     }
                     Text {
-                        text: backup.reason == BackupReason.daily ? root.join(@tr("Daily"), count)
-                            : backup.reason == BackupReason.before-import
-                                ? root.join(@tr("Before replacing, {}", backup.time), count)
-                                : root.join(@tr("Before deleting all, {}", backup.time), count);
+                        text: Prefs.origin(backup) + " · " + count;
                         color: Theme.muted;
                         font-size: Theme.small-size;
                         wrap: word-wrap;
@@ -85,10 +85,17 @@ export component DataPage inherits VerticalLayout {
                     AskButton {
                         label: @tr("Restore");
                         accessible-label: self.label + ": " + backup.date + (backup.time == "" ? "" : ", " + backup.time);
-                        asking: Prefs.question == Question.restore && root.asked == i;
+                        asking: Prefs.question == Question.restore && root.asked == backup.id;
                         ask => {
-                            root.asked = i;
+                            root.asked = backup.id;
                             Prefs.restore(i);
+                        }
+                        changed has-focus => {
+                            if (self.has-focus) {
+                                Prefs.focused-backup = backup.id;
+                            } else if (Prefs.focused-backup == backup.id) {
+                                Prefs.focused-backup = "";
+                            }
                         }
                     }
                 }
@@ -105,8 +112,5 @@ export component DataPage inherits VerticalLayout {
             asking: Prefs.question == Question.delete-all;
             ask => { Prefs.delete-all(); }
         }
-    }
-    pure function join(first: string, second: string) -> string {
-        return first + " · " + second;
     }
 }

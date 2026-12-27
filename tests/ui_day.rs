@@ -1031,3 +1031,20 @@ fn a_refused_close_shows_the_title_that_is_too_long() {
         "the keyboard is not in the title"
     );
 }
+
+#[test]
+fn a_message_that_leaves_by_itself_does_not_take_the_keyboard_along() {
+    let (_dir, ui) = start(&["a", "b"]);
+    press(&ui, Key::DownArrow);
+    press(&ui, Key::Delete);
+    assert!(shown(&ui, "Task deleted"));
+    // The field for a new task comes in between.
+    press(&ui, Key::Tab);
+    press(&ui, Key::Tab);
+    wait(Duration::from_millis(6100));
+    assert!(!shown(&ui, "Task deleted"));
+    press(&ui, Key::Space);
+    assert!(checked(&ui, "b"), "back on the list");
+    press_with(&ui, Key::Control, ',');
+    assert!(shown(&ui, "Back"));
+}

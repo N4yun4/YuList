@@ -454,3 +454,9 @@ msgstr "Berkas ini rusak atau bukan dari YuList. Tidak ada yang diubah."
 
 msgid "This file comes from a newer YuList. Nothing was changed."
 msgstr "Berkas ini dari YuList yang lebih baru. Tidak ada yang diubah."
+
+msgid "Windows has this switched off, under Settings > Apps > Startup."
+msgstr "Di Windows ini dimatikan, lihat Pengaturan > Aplikasi > Startup."
+
+msgid "Made with Slint"
+msgstr "Dibuat dengan Slint"

@@ -228,8 +228,8 @@ fn safety_backup(
     write_tasks(&path, &store.all()?)
 }
 
-/// Writes through a temporary file, so the final name never holds half a document.
-fn write_tasks(path: &Path, tasks: &[Task]) -> Result<(), StoreError> {
+/// Writes an export through a temporary file, so the final name never holds half a document.
+pub fn write_tasks(path: &Path, tasks: &[Task]) -> Result<(), StoreError> {
     let document = Export {
         app: APP,
         schema: SCHEMA,

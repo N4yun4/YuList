@@ -6,9 +6,8 @@ import { Theme } from "theme.slint";
 export component Message inherits Rectangle {
     /// The button the keyboard is on is about to disappear.
     callback focus-lost();
-    property <bool> good: App.notice == Notice.task-deleted || App.notice == Notice.tasks-exported
-        || App.notice == Notice.tasks-imported || App.notice == Notice.tasks-restored
-        || App.notice == Notice.all-deleted;
+    /// Whether one of its buttons has the keyboard. Stays true if that button is gone with it.
+    out property <bool> has-focus;
     height: max(40px * Theme.scale, line.preferred-height);
     border-radius: Theme.radius;
     border-width: 1px;
@@ -36,7 +35,7 @@ export component Message inherits Rectangle {
                 : App.notice == Notice.file-too-new ? @tr("This file comes from a newer YuList. Nothing was changed.")
                 : App.notice == Notice.backup-failed ? @tr("Today's backup could not be written")
                 : @tr("The change could not be saved");
-            color: root.good ? Theme.text : Theme.warning;
+            color: App.notice-is-good ? Theme.text : Theme.warning;
             vertical-alignment: center;
             wrap: word-wrap;
             accessible-role: none;
@@ -45,6 +44,7 @@ export component Message inherits Rectangle {
             alignment: center;
             if App.notice == Notice.task-deleted: TextButton {
                 label: @tr("Undo");
+                changed has-focus => { root.has-focus = self.has-focus; }
                 clicked => {
                     if (self.has-focus) { root.focus-lost(); }
                     App.undo();
@@ -52,6 +52,7 @@ export component Message inherits Rectangle {
             }
             if App.notice != Notice.task-deleted: IconButton {
                 label: @tr("Close");
+                changed has-focus => { root.has-focus = self.has-focus; }
                 icon: Icons.close;
                 clicked => {
                     if (self.has-focus) { root.focus-lost(); }
