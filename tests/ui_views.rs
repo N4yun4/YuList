@@ -518,3 +518,239 @@ fn undo_never_hides_the_open_task_behind_the_home_page() {
     assert_eq!(view(&ui), View::Day);
     assert_eq!(field(&ui, "Title"), "b");
 }
+
+const PLUS: &str = "Add task with details";
+
+fn form_is_open(ui: &Ui) -> bool {
+    ui.window().global::<App>().get_draft_open()
+}
+
+/// The button of the form, not the one of a card with a longer name.
+fn form_button(ui: &Ui, label: &str) -> ElementHandle {
+    let mut buttons = by_role(ui, AccessibleRole::Button);
+    buttons.retain(|b| b.accessible_label().is_some_and(|l| l == label));
+    buttons.remove(0)
+}
+
+fn chosen(ui: &Ui, chip: &str) -> bool {
+    let chips = by_role(ui, AccessibleRole::RadioButton);
+    let mut chips = chips
+        .iter()
+        .filter(|c| c.accessible_label().is_some_and(|l| l == chip));
+    chips.next().unwrap().accessible_checked() == Some(true)
+}
+
+fn choose_chip(ui: &Ui, chip: &str) {
+    let mut chips = by_role(ui, AccessibleRole::RadioButton);
+    chips.retain(|c| c.accessible_label().is_some_and(|l| l == chip));
+    click(&chips[0]);
+}
+
+#[test]
+fn the_plus_button_adds_a_task_with_everything_about_it() {
+    let (dir, ui) = start_on(Page::Day, &[("old", day(0))]);
+    click(&one(&ui, PLUS));
+    assert!(form_is_open(&ui));
+    assert!(chosen(&ui, "Today"));
+    // The keyboard is in the title already, and clicking in the form leaves it there.
+    type_text(&ui, "Pay rent");
+    choose_chip(&ui, "Tomorrow");
+    assert!(chosen(&ui, "Tomorrow") && !chosen(&ui, "Today"));
+    click(&one(&ui, "Important"));
+    click(&one(&ui, "Note"));
+    type_text(&ui, "By bank transfer");
+    press(&ui, Key::Return);
+    type_text(&ui, "before noon");
+    click(&form_button(&ui, "Add"));
+
+    assert!(!form_is_open(&ui));
+    // It is on another day, so the page does not show it but a message says where it is.
+    assert_eq!(rows(&ui), ["old"]);
+    let tomorrow = title_of(today() + 1.day());
+    assert!(shown(&ui, &format!("Added to {tomorrow}")));
+    // The next task can be typed at once, and nothing of the last one is left.
+    type_text(&ui, "quick");
+    press(&ui, Key::Return);
+    assert_eq!(rows(&ui), ["old", "quick"]);
+
+    let tasks = saved(dir.path(), ui);
+    let task = tasks.iter().find(|task| task.title == "Pay rent").unwrap();
+    assert_eq!(task.period, day(1));
+    assert_eq!(task.note, "By bank transfer\nbefore noon");
+    assert!(task.important);
+    let quick = tasks.iter().find(|task| task.title == "quick").unwrap();
+    assert!(quick.period == day(0) && quick.note.is_empty() && !quick.important);
+}
+
+#[test]
+fn undoing_a_task_for_another_day_stays_on_the_page() {
+    let (dir, ui) = start_on(Page::Day, &[("old", day(0))]);
+    click(&one(&ui, PLUS));
+    type_text(&ui, "new");
+    choose_chip(&ui, "This month");
+    press(&ui, Key::Return);
+    assert!(!form_is_open(&ui));
+    click(&form_button(&ui, "Undo"));
+    assert_eq!(view(&ui), View::Day);
+    assert_eq!(rows(&ui), ["old"]);
+    assert_eq!(periods(&dir, ui).len(), 1);
+}
+
+#[test]
+fn the_form_starts_with_what_the_page_is_about() {
+    let (_dir, ui) = start_on(Page::Month, &[]);
+    press_with(&ui, Key::Control, '1');
+    for (key, chip) in [
+        ('0', "Today"),
+        ('2', "This week"),
+        ('3', "This month"),
+        ('1', "Today"),
+    ] {
+        press_with(&ui, Key::Control, key);
+        assert!(!form_is_open(&ui), "the form stayed open on another page");
+        click(&one(&ui, PLUS));
+        assert!(chosen(&ui, chip), "{chip} is not chosen");
+    }
+}
+
+#[test]
+fn the_form_works_by_keyboard() {
+    let (dir, ui) = start_on(Page::Home, &[]);
+    let open_form = || {
+        send(
+            &ui,
+            WindowEvent::KeyPressed {
+                text: Key::Shift.into(),
+            },
+        );
+        press_with(&ui, Key::Control, 'N');
+        send(
+            &ui,
+            WindowEvent::KeyReleased {
+                text: Key::Shift.into(),
+            },
+        );
+    };
+    open_form();
+    assert!(form_is_open(&ui));
+    type_text(&ui, "one");
+    press(&ui, Key::Return);
+    assert!(!form_is_open(&ui));
+
+    open_form();
+    type_text(&ui, "two");
+    // Past the four choices for the date, the date, and the switch.
+    for _ in 0..7 {
+        press(&ui, Key::Tab);
+    }
+    type_text(&ui, "note");
+    assert_eq!(field(&ui, "Note"), "note");
+    // Escape closes the form, but what was typed is there again.
+    press(&ui, Key::Escape);
+    assert!(!form_is_open(&ui));
+    open_form();
+    assert_eq!(field(&ui, "Note"), "note");
+    assert_eq!(field(&ui, "Add task"), "two");
+    press_with(&ui, Key::Control, Key::Return);
+    assert!(!form_is_open(&ui));
+    assert_eq!(view(&ui), View::Home);
+
+    let tasks = saved(dir.path(), ui);
+    let notes: Vec<_> = tasks.iter().map(|t| (&*t.title, &*t.note)).collect();
+    assert_eq!(notes, [("one", ""), ("two", "note")]);
+}
+
+#[test]
+fn cancelling_the_form_forgets_everything_in_it() {
+    let (dir, ui) = start_on(Page::Day, &[]);
+    click(&one(&ui, PLUS));
+    type_text(&ui, "never");
+    choose_chip(&ui, "Tomorrow");
+    click(&one(&ui, "Important"));
+    click(&one(&ui, "Note"));
+    type_text(&ui, "mind");
+    click(&form_button(&ui, "Cancel"));
+    assert!(!form_is_open(&ui));
+    assert_eq!(field(&ui, "Add task"), "");
+    click(&one(&ui, PLUS));
+    assert_eq!(field(&ui, "Note"), "");
+    assert!(chosen(&ui, "Today"));
+    assert!(!ui.window().global::<App>().get_draft_important());
+    assert!(saved(dir.path(), ui).is_empty());
+}
+
+#[test]
+fn the_form_says_what_is_wrong_with_a_title() {
+    let (dir, ui) = start_on(Page::Day, &[]);
+    click(&one(&ui, PLUS));
+    click(&form_button(&ui, "Add"));
+    assert!(form_is_open(&ui));
+    assert!(shown(&ui, "A task needs a title"));
+    ui.window()
+        .global::<App>()
+        .set_add_title("x".repeat(201).into());
+    click(&form_button(&ui, "Add"));
+    assert!(form_is_open(&ui));
+    assert!(shown(&ui, "Titles can have at most 200 characters"));
+    assert!(!shown(&ui, "A task needs a title"));
+    assert!(saved(dir.path(), ui).is_empty());
+}
+
+#[test]
+fn a_new_task_can_be_for_any_day_in_the_calendar() {
+    let (dir, ui) = start_on(Page::Day, &[]);
+    click(&one(&ui, PLUS));
+    type_text(&ui, "later");
+    click(&calendar_button(&ui, &title_of(today())));
+    // Three weeks on; no button stands for that day.
+    for _ in 0..3 {
+        press(&ui, Key::DownArrow);
+    }
+    press(&ui, Key::Return);
+    assert!(form_is_open(&ui));
+    for chip in ["Today", "Tomorrow", "This week", "This month"] {
+        assert!(!chosen(&ui, chip));
+    }
+    click(&form_button(&ui, "Add"));
+    assert_eq!(periods(&dir, ui), [("later".to_owned(), day(21))]);
+}
+
+#[test]
+fn a_click_beside_the_form_closes_it_and_reaches_nothing_else() {
+    let (dir, ui) = start_on(Page::Day, &[("task", day(0))]);
+    click(&one(&ui, PLUS));
+    let place = row(&ui, "task").absolute_position();
+    let position = LogicalPosition::new(place.x + 16., place.y + 20.);
+    let button = PointerEventButton::Left;
+    send(&ui, WindowEvent::PointerMoved { position });
+    send(&ui, WindowEvent::PointerPressed { position, button });
+    send(&ui, WindowEvent::PointerReleased { position, button });
+    assert!(!form_is_open(&ui));
+    assert!(!ui.window().global::<App>().get_detail_open());
+    assert!(saved(dir.path(), ui)[0].done_at.is_none());
+}
+
+/// Presses a button of the form that is so many tab stops away, and types on.
+fn type_after_button(tabs: usize) {
+    let (_dir, ui) = start_on(Page::Day, &[("old", day(0))]);
+    click(&one(&ui, PLUS));
+    type_text(&ui, "first");
+    for _ in 0..tabs {
+        press(&ui, Key::Tab);
+    }
+    press(&ui, Key::Return);
+    assert!(!form_is_open(&ui), "the button was not reached");
+    wait(Duration::from_millis(50));
+    type_text(&ui, "next");
+    assert_eq!(field(&ui, "Add task"), "next");
+}
+
+#[test]
+fn the_next_title_can_be_typed_after_cancelling_by_keyboard() {
+    type_after_button(8);
+}
+
+#[test]
+fn the_next_title_can_be_typed_after_adding_by_keyboard() {
+    type_after_button(9);
+}

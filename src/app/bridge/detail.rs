@@ -161,8 +161,8 @@ impl Bridge {
     /// The panel stays as it is. The title is not touched: half of one is of no use.
     pub(super) fn save_note(&self) {
         let note = self.ui(|_, app| {
-            // This edit would take the undo which that message offers.
-            let waits = app.get_notice() == Notice::TaskDeleted;
+            // This edit would take the undo which those messages offer.
+            let waits = matches!(app.get_notice(), Notice::TaskDeleted | Notice::TaskAdded);
             (app.get_detail_open() && !waits).then(|| app.get_detail_note())
         });
         let Some(note) = note else { return };
@@ -194,9 +194,12 @@ impl Bridge {
     // The calendar
 
     pub(super) fn show_calendar(&self, id: SharedString) {
-        let Ok(Some(task)) = self.stored_task(&id) else {
-            return;
+        let period = match self.stored_task(&id) {
+            Ok(Some(task)) => Some(task.period),
+            _ if id.is_empty() => self.draft.get(),
+            _ => None,
         };
+        let Some(period) = period else { return };
         let Some((today, first_day)) = self
             .state
             .borrow()
@@ -206,7 +209,7 @@ impl Bridge {
             return;
         };
         // A target starts at today if that is in its week or month.
-        let (chosen, focused) = match task.period {
+        let (chosen, focused) = match period {
             Period::Day(date) => (Some(date), date),
             week @ Period::Week(monday) => {
                 let current = Period::week_containing(today, first_day) == week;
@@ -268,11 +271,14 @@ impl Bridge {
         self.pick(|calendar| Period::month_containing(calendar.focused));
     }
 
-    /// Moves the task that the calendar was opened for.
+    /// Moves the task that the calendar was opened for, also if it is still to be added.
     fn pick(&self, period: impl FnOnce(&Calendar) -> Period) {
         let period = self.calendar.borrow().as_ref().map(period);
         let id = self.calendar_task.borrow().clone();
-        if let Some(period) = period {
+        let Some(period) = period else { return };
+        if id.is_empty() {
+            self.set_draft(period);
+        } else {
             self.act_on(&id, |state, id| state.move_to(id, period));
         }
     }

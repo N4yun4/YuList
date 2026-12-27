@@ -8,6 +8,7 @@ export component Message inherits Rectangle {
     callback focus-lost();
     /// Whether one of its buttons has the keyboard. Stays true if that button is gone with it.
     out property <bool> keeps-focus;
+    property <bool> can-undo: App.notice == Notice.task-deleted || App.notice == Notice.task-added;
     height: max(40px * Theme.scale, line.preferred-height);
     border-radius: Theme.radius;
     border-width: 1px;
@@ -23,6 +24,7 @@ export component Message inherits Rectangle {
         text := Text {
             horizontal-stretch: 1;
             text: App.notice == Notice.task-deleted ? @tr("Task deleted")
+                : App.notice == Notice.task-added ? @tr("Added to {}", App.notice-date)
                 : App.notice == Notice.tasks-exported ? @tr("{n} task exported" | "{n} tasks exported" % App.notice-tasks)
                 : App.notice == Notice.tasks-imported ? @tr("{n} task imported" | "{n} tasks imported" % App.notice-tasks)
                 : App.notice == Notice.tasks-restored ? @tr("{n} task restored" | "{n} tasks restored" % App.notice-tasks)
@@ -43,7 +45,7 @@ export component Message inherits Rectangle {
         }
         VerticalLayout {
             alignment: center;
-            if App.notice == Notice.task-deleted: TextButton {
+            if root.can-undo: TextButton {
                 label: @tr("Undo");
                 changed keeps-focus => { root.keeps-focus = self.keeps-focus; }
                 clicked => {
@@ -51,7 +53,7 @@ export component Message inherits Rectangle {
                     App.undo();
                 }
             }
-            if App.notice != Notice.task-deleted: IconButton {
+            if !root.can-undo: IconButton {
                 label: @tr("Close");
                 changed keeps-focus => { root.keeps-focus = self.keeps-focus; }
                 icon: Icons.close;

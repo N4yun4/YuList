@@ -4,7 +4,7 @@ import { AskButton, SettingRow } from "controls.slint";
 import { Link, Prefs, Question } from "prefs.slint";
 import { Theme } from "theme.slint";
 
-struct Shortcut { action: string, first: string, second: string }
+struct Shortcut { action: string, first: string, second: string, third: string }
 
 component Key inherits Rectangle {
     in property <string> text;
@@ -32,6 +32,7 @@ component Key inherits Rectangle {
 export component ShortcutsPage inherits VerticalLayout {
     property <[Shortcut]> shortcuts: [
         { action: @tr("Add task"), first: "Ctrl", second: "N" },
+        { action: @tr("Add task with details"), first: "Ctrl", second: "Shift", third: "N" },
         { action: @tr("Home"), first: "Ctrl", second: "0" },
         { action: @tr("Day view"), first: "Ctrl", second: "1" },
         { action: @tr("Week view"), first: "Ctrl", second: "2" },
@@ -55,9 +56,11 @@ export component ShortcutsPage inherits VerticalLayout {
         dense: true;
         accessible-role: AccessibleRole.text;
         accessible-label: shortcut.action;
-        accessible-value: shortcut.second == "" ? shortcut.first : shortcut.first + "+" + shortcut.second;
+        accessible-value: shortcut.second == "" ? shortcut.first : shortcut.first + "+" + shortcut.second
+            + (shortcut.third == "" ? "" : "+" + shortcut.third);
         Key { text: shortcut.first; }
         if shortcut.second != "": Key { text: shortcut.second; }
+        if shortcut.third != "": Key { text: shortcut.third; }
     }
 }
 

@@ -18,6 +18,10 @@ Enam warna, masing-masing untuk seluruh jendela, dengan tema terang dan gelap:
 
 ![Beranda dalam enam warna](docs/images/colours.png)
 
+Tombol + membuka formulir tugas baru:
+
+![Formulir tugas baru](docs/images/form-id.png)
+
 ## Yang bisa dilakukan
 
 - **Beranda.** Jam, tugas berikutnya hari ini, dan kemajuan hari, minggu, dan bulan.
@@ -26,6 +30,9 @@ Enam warna, masing-masing untuk seluruh jendela, dengan tema terang dan gelap:
 - **Tampilan Hari.** Daftar tugas satu tanggal beserta jumlah yang sudah selesai. Tugas bisa
   ditambah, diubah, ditandai selesai, ditandai penting, dihapus, diurutkan, diberi catatan, atau
   dipindah ke tanggal lain.
+- **Tugas baru.** Ketik judul di kolom atas lalu tekan `Enter`. Tombol + di sampingnya, atau
+  `Ctrl+Shift+N`, membuka formulir untuk memilih tanggal, minggu, atau bulan, menulis catatan, dan
+  menandai tugas penting.
 - **Urungkan.** Perubahan terakhir bisa dibatalkan dengan `Ctrl+Z`. Setelah menghapus tugas,
   tombol "Urungkan" juga muncul selama 6 detik.
 - **Setelan.** Tema, enam pilihan warna untuk seluruh jendela, ukuran teks, kerapatan daftar, animasi, hari pertama pekan, jam
@@ -85,17 +92,17 @@ exe-nya dan, kalau tugasmu sudah tidak diperlukan, folder tadi.
 
 ## Ukuran dan kecepatan
 
-Diukur tiga kali dengan `tools/measure.ps1` pada 28 Desember 2026: AMD Ryzen 5 8645HS, Windows
+Diukur dua kali dengan `tools/measure.ps1` pada 28 Desember 2026: AMD Ryzen 5 8645HS, Windows
 11 (build 26300), skala layar 100%, 1.000 tugas pada satu tanggal, jendela 1120 x 720, dibangun
 dengan toolchain GNU. Exe rilis dibangun dengan MSVC, jadi angkanya bisa sedikit berbeda.
 
 | | Hasil ukur | Target |
 |---|---|---|
-| Ukuran exe | 16,6 MB | paling besar 20 MB |
-| Dari dibuka sampai gambar pertama, median 10 kali | 114 sampai 137 ms | paling lama 500 ms |
-| Buka pertama kali setelah dibangun (dua build) | 553 dan 757 ms | paling lama 500 ms |
+| Ukuran exe | 17,1 MB | paling besar 20 MB |
+| Dari dibuka sampai gambar pertama, median 10 kali | 124 dan 125 ms | paling lama 500 ms |
+| Buka pertama kali setelah dibangun | 542 ms | paling lama 500 ms |
 | Memori pribadi, 35 detik setelah dibuka | 7,6 sampai 7,7 MB | paling besar 40 MB |
-| Pindah halaman, dengan 10.000 tugas | 14 sampai 21 ms | paling lama 50 ms |
+| Pindah halaman, dengan 10.000 tugas | 15 sampai 22 ms | paling lama 50 ms |
 | CPU saat diam | 0,00% satu core | di bawah 0,5% |
 | Koneksi jaringan | 0 | 0 |
 

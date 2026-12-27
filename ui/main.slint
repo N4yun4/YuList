@@ -116,6 +116,16 @@ export component MainWindow inherits Window {
                     return accept;
                 }
             }
+            if (event.modifiers.control && event.modifiers.shift && !event.modifiers.alt
+                && (event.text == "n" || event.text == "N")) {
+                page.toggle-form();
+                return accept;
+            }
+            // Enter alone starts a new line in the note.
+            if (App.draft-open && event.modifiers.control && event.text == Key.Return) {
+                page.add-draft();
+                return accept;
+            }
             if (event.modifiers.alt && !event.modifiers.control) {
                 if (event.text == Key.LeftArrow) {
                     App.step(-1);
@@ -151,6 +161,10 @@ export component MainWindow inherits Window {
                 && (event.text == "z" || event.text == "Z")) {
                 App.undo();
                 return accept;
+            }
+            if (App.draft-open) {
+                if (event.text == Key.Escape) { page.close-form(); }
+                return event.text == Key.Escape || event.text == Key.DownArrow || event.text == Key.UpArrow ? accept : reject;
             }
             if (event.text == Key.Escape) {
                 if (!App.detail-open || App.close-detail()) { page.focus-list(); }

@@ -123,6 +123,15 @@
     {"name": "settings-confirm-en", "tasks": "en", "size": [1120, 720], "settings": {"language": "en", "theme": "Light", "first_day": "Monday", "first_page": "Home"}, "backups": true, "steps": ["click 25 695", "wait 200", "click 80 202", "wait 200", "key PageDown", "wait 200", "click 975 649"]},
     {"name": "settings-list-id", "tasks": "id", "size": [1120, 720], "settings": {"language": "id", "theme": "Dark", "first_day": "Monday", "first_page": "Home"}, "steps": ["click 25 695", "wait 200", "key Tab", "key Tab", "key Tab", "key Tab", "key Tab", "key Tab", "key Tab", "key Tab", "key Enter"]},
     {"name": "problem-damaged-en", "tasks": "en", "size": [1120, 720], "settings": {"language": "en", "theme": "Light", "first_day": "Monday", "first_page": "Home"}, "damaged": true},
-    {"name": "problem-missing-id", "tasks": "id", "size": [760, 520], "settings": {"language": "id", "theme": "Dark", "first_day": "Monday", "first_page": "Home"}, "missing": true}
+    {"name": "problem-missing-id", "tasks": "id", "size": [760, 520], "settings": {"language": "id", "theme": "Dark", "first_day": "Monday", "first_page": "Home"}, "missing": true},
+    {"name": "form-home-en", "tasks": "en", "size": [1120, 720], "settings": {"language": "en", "theme": "Light", "first_day": "Monday", "first_page": "Home"}, "steps": ["click 462 26", "wait 200", "text call mum"]},
+    {"name": "form-day-id-dark", "tasks": "id", "size": [1120, 720], "settings": {"language": "id", "theme": "Dark", "first_day": "Monday", "first_page": "Day", "accent": "Green"}, "steps": ["click 462 26", "wait 200", "text beli buku"]},
+    {"name": "form-week-en-dark", "tasks": "en", "size": [1120, 720], "settings": {"language": "en", "theme": "Dark", "first_day": "Monday", "first_page": "Week"}, "steps": ["click 462 26"]},
+    {"name": "form-small-id", "tasks": "id", "size": [760, 520], "settings": {"language": "id", "theme": "Light", "first_day": "Monday", "first_page": "Day", "accent": "Pink"}, "steps": ["click 376 26"]},
+    {"name": "form-large-id-dark", "tasks": "id", "size": [760, 520], "settings": {"language": "id", "theme": "Dark", "first_day": "Monday", "first_page": "Home", "text_size": "Large"}, "steps": ["click 400 30"]},
+    {"name": "form-calendar-en", "tasks": "en", "size": [1120, 720], "settings": {"language": "en", "theme": "Light", "first_day": "Monday", "first_page": "Day"}, "steps": ["click 462 26", "wait 200", "key Tab", "key Tab", "key Tab", "key Tab", "key Tab", "key Enter"]},
+    {"name": "form-calendar-small-id", "tasks": "id", "size": [760, 520], "settings": {"language": "id", "theme": "Dark", "first_day": "Monday", "first_page": "Day"}, "steps": ["click 376 26", "wait 200", "key Tab", "key Tab", "key Tab", "key Tab", "key Tab", "key Enter"]},
+    {"name": "form-error-large-id", "tasks": "id", "size": [760, 520], "settings": {"language": "id", "theme": "Light", "first_day": "Monday", "first_page": "Day", "text_size": "Large"}, "steps": ["click 400 30", "wait 200", "key Enter"]},
+    {"name": "form-added-en", "tasks": "en", "size": [1120, 720], "settings": {"language": "en", "theme": "Light", "first_day": "Monday", "first_page": "Day"}, "steps": ["click 462 26", "wait 200", "text call mum", "key Tab", "key Tab", "key Tab", "key Tab", "key Space", "wait 100", "key Tab", "key Tab", "key Tab", "key Tab", "key Tab", "key Enter"]}
   ]
 }

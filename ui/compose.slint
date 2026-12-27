@@ -1,0 +1,126 @@
+import { App, TitleIssue, When } from "app.slint";
+import { CalendarPopup } from "calendar.slint";
+import { Icons, Pressable, Switch, TextBox, TextButton } from "components.slint";
+import { Line, Separator } from "detail.slint";
+import { Theme } from "theme.slint";
+
+component Chip inherits Pressable {
+    in property <When> when;
+    property <bool> chosen: App.draft-when == root.when;
+    horizontal-stretch: 1;
+    preferred-width: 20px;
+    height: 30px * Theme.scale;
+    border-radius: self.height / 2;
+    background: root.chosen ? Theme.accent : self.has-hover ? Theme.fill-over : Theme.fill;
+    accessible-role: radio-button;
+    accessible-checkable: true;
+    accessible-checked: root.chosen;
+    clicked => { App.draft-for(root.when); }
+    Text {
+        width: parent.width - 10px;
+        height: 100%;
+        text: root.label;
+        color: root.chosen ? Theme.on-accent : Theme.text;
+        font-size: Theme.small-size;
+        font-weight: root.chosen ? 600 : 400;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        overflow: elide;
+        accessible-role: none;
+    }
+}
+
+/// Everything about a new task but its title, which is typed in the field above.
+export component Composer inherits Rectangle {
+    callback add();
+    callback cancel();
+
+    property <bool> popup-open: calendar.is-open;
+    changed popup-open => { App.popup-open = self.popup-open; }
+
+    height: body.preferred-height;
+    border-radius: 14px;
+    border-width: 1px;
+    border-color: Theme.line;
+    background: Theme.bg;
+    drop-shadow-blur: 24px;
+    drop-shadow-offset-y: 8px;
+    drop-shadow-color: Theme.shadow;
+    accessible-role: groupbox;
+    accessible-label: @tr("New task");
+
+    // Nothing behind it can be clicked.
+    TouchArea { }
+    body := VerticalLayout {
+        padding: 12px;
+        if App.add-issue != TitleIssue.none: Text {
+            text: App.add-issue == TitleIssue.empty ? @tr("A task needs a title")
+                : @tr("Titles can have at most {} characters", 200);
+            height: 26px * Theme.scale;
+            color: Theme.warning;
+            font-size: Theme.small-size;
+            overflow: elide;
+            accessible-live-region: polite;
+        }
+        HorizontalLayout {
+            spacing: 6px;
+            Chip { label: @tr("Today"); when: When.today; }
+            Chip { label: @tr("Tomorrow"); when: When.tomorrow; }
+            Chip { label: @tr("This week"); when: When.week; }
+            Chip { label: @tr("This month"); when: When.month; }
+        }
+        Rectangle { height: 6px; }
+        date := Line {
+            label: @tr("Date");
+            accessible-value: App.draft-date;
+            icon: Icons.calendar;
+            text: App.draft-date;
+            clicked => {
+                App.show-calendar("");
+                calendar.show();
+            }
+            calendar := CalendarPopup {
+                x: 0px;
+                y: date.height + 4px;
+            }
+        }
+        Line {
+            label: @tr("Important");
+            accessible-role: switch;
+            accessible-checkable: true;
+            accessible-checked: App.draft-important;
+            text: @tr("Important");
+            clicked => { App.draft-important = !App.draft-important; }
+            Switch { on: App.draft-important; }
+        }
+        Rectangle { height: 4px; }
+        Separator { }
+        Rectangle { height: 10px; }
+        HorizontalLayout {
+            padding-left: 8px;
+            padding-right: 8px;
+            TextBox {
+                height: 66px * Theme.scale;
+                label: @tr("Note");
+                placeholder: @tr("Add a note");
+                text <=> App.draft-note;
+                font-family: App.font-for(App.draft-note);
+                font-size: Theme.body-size;
+            }
+        }
+        Rectangle { height: 10px; }
+        HorizontalLayout {
+            alignment: end;
+            spacing: 8px;
+            TextButton {
+                label: @tr("Cancel");
+                clicked => { root.cancel(); }
+            }
+            TextButton {
+                label: @tr("Add");
+                primary: true;
+                clicked => { root.add(); }
+            }
+        }
+    }
+}

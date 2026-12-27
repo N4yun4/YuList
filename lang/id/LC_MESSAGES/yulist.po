@@ -566,3 +566,21 @@ msgstr "Tampilan pertama"
 msgid "{n} open task"
 msgid_plural "{n} open tasks"
 msgstr[0] "{n} tugas terbuka"
+
+msgid "New task"
+msgstr "Tugas baru"
+
+msgid "Tomorrow"
+msgstr "Besok"
+
+msgid "Add"
+msgstr "Tambah"
+
+msgid "Add task with details"
+msgstr "Tambah tugas dengan detail"
+
+msgid "Close the form"
+msgstr "Tutup formulir"
+
+msgid "Added to {}"
+msgstr "Ditambahkan ke {}"

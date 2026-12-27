@@ -13,8 +13,12 @@ section of a version as its release notes.
 - Targets for a week or a month. Drag one onto a day when you take it up, or use "Move to…" in its
   menu. The task keeps a note of where it came from, and can go back to a whole week or month.
 - Home page: the time, the next three tasks of today, and how far the day and the targets are.
+- The + button opens a form for everything about a new task: today, tomorrow, this week, this month
+  or any date, whether it is important, and a note. Typing a title and pressing `Enter` still adds
+  a task without it. A task that goes to another page is confirmed with a message that can undo it.
 - A setting for the page YuList opens with.
-- Shortcuts for the home page (`Ctrl+0`), the week (`Ctrl+2`) and the month (`Ctrl+3`).
+- Shortcuts for the home page (`Ctrl+0`), the week (`Ctrl+2`), the month (`Ctrl+3`) and the form for
+  a new task (`Ctrl+Shift+N`).
   `Alt+Left` and `Alt+Right` now go to the week or month before and after as well.
 
 ### Changed

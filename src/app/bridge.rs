@@ -26,6 +26,7 @@ mod data;
 mod detail;
 #[cfg(test)]
 mod disk_tests;
+mod draft;
 mod place;
 mod settings;
 mod show;
@@ -105,6 +106,7 @@ pub fn build_with(dir: &Path, run_value: Option<&str>) -> Result<Ui, StartError>
         time: Slot::new(now()),
         calendar: RefCell::new(None),
         calendar_task: RefCell::default(),
+        draft: Slot::new(None),
         message_timer: Timer::default(),
         theme_timer: Timer::default(),
         backups: RefCell::default(),
@@ -187,8 +189,10 @@ pub(crate) struct Bridge {
     /// When the clock last ticked.
     time: Slot<DateTime>,
     calendar: RefCell<Option<Calendar>>,
-    /// The id of the task it is open for.
+    /// The id of the task it is open for, or nothing for the form of a new task.
     calendar_task: RefCell<SharedString>,
+    /// When the task in that form is for.
+    draft: Slot<Option<Period>>,
     message_timer: Timer,
     /// Runs only while the theme follows Windows.
     theme_timer: Timer,
@@ -249,6 +253,10 @@ impl Bridge {
             on_step(by) => step;
             on_go_today() => go_today;
             on_add(title) => add;
+            on_open_draft() => open_draft;
+            on_draft_for(when) => draft_for;
+            on_cancel_draft() => cancel_draft;
+            on_add_draft() => add_draft;
             on_toggle(id) => toggle;
             on_toggle_important(id) => toggle_important;
             on_move(id, index) => reorder;
@@ -384,6 +392,7 @@ impl Bridge {
         };
         if rolled {
             self.refresh();
+            self.show_draft();
         }
         let failed_before = self.backup_failed.replace(backup.is_err());
         if backup.is_err() && !failed_before {
@@ -467,36 +476,42 @@ impl Bridge {
         if title.trim().is_empty() {
             return -1;
         }
-        // In the week, one of the cards is the one that tasks go to.
-        let chosen = self.ui(|_, app| app.get_cell());
-        let chosen = usize::try_from(chosen).unwrap_or(show::WHOLE_WEEK);
-        let card = self.week.row_data(chosen);
-        let period = card.and_then(|card| show::period_of(&card.key));
-        let result = self.act(|state| {
-            let period = match state.page() {
-                Page::Week => period.unwrap_or(state.period()),
-                _ => state.period(),
-            };
-            state.add_to(&title, period, Timestamp::now())
-        });
-        match result {
-            Some(Ok(id)) => {
-                let (cell, row) = self.locate(&id.to_string()).unwrap_or((chosen as i32, 0));
-                self.ui(|_, app| {
-                    // The marked row belongs to the open task, if there is one.
-                    if !app.get_detail_open() {
-                        app.set_cell(cell);
-                        app.set_current(row);
-                    }
-                });
-                row
-            }
+        let Some(period) = self.page_target() else {
+            return -1;
+        };
+        match self.act(|state| state.add_to(&title, period, Timestamp::now())) {
+            Some(Ok(id)) => self.mark_new(id).unwrap_or(0),
             Some(Err(ActionError::Title(error))) => {
                 self.ui(|_, app| app.set_add_issue(issue(&error)));
                 -1
             }
             _ => -1,
         }
+    }
+
+    /// Where a new task goes: what the page is about, or in the week the chosen card.
+    fn page_target(&self) -> Option<Period> {
+        let state = self.state.borrow();
+        let state = state.as_ref()?;
+        let chosen = usize::try_from(self.ui(|_, app| app.get_cell())).ok();
+        let card = chosen
+            .filter(|_| state.page() == Page::Week)
+            .and_then(|cell| self.week.row_data(cell));
+        let period = card.and_then(|card| show::period_of(&card.key));
+        Some(period.unwrap_or(state.period()))
+    }
+
+    /// Makes a new task the chosen one, and returns its row if it is on the page.
+    fn mark_new(&self, id: u64) -> Option<i32> {
+        let (cell, row) = self.locate(&id.to_string())?;
+        self.ui(|_, app| {
+            // The marked row belongs to the open task, if there is one.
+            if !app.get_detail_open() {
+                app.set_cell(cell);
+                app.set_current(row);
+            }
+        });
+        Some(row)
     }
 
     fn toggle(&self, id: SharedString) {
@@ -669,6 +684,7 @@ fn is_good_news(notice: Notice) -> bool {
     matches!(
         notice,
         Notice::TaskDeleted
+            | Notice::TaskAdded
             | Notice::TasksExported
             | Notice::TasksImported
             | Notice::TasksRestored

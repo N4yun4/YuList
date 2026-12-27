@@ -1046,7 +1046,8 @@ fn on_undo() -> (tempfile::TempDir, Ui) {
     press(&ui, Key::DownArrow);
     press(&ui, Key::Delete);
     assert!(shown(&ui, "Task deleted"));
-    // The field for a new task comes in between.
+    // The form for a new task and its field come in between.
+    press(&ui, Key::Tab);
     press(&ui, Key::Tab);
     press(&ui, Key::Tab);
     wait(Duration::from_millis(20));

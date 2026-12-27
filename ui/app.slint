@@ -1,10 +1,12 @@
 export enum View { home, day, week, month, settings }
 export enum Notice {
     none,
-    task-deleted, tasks-exported, tasks-imported, tasks-restored, all-deleted,
+    task-deleted, task-added, tasks-exported, tasks-imported, tasks-restored, all-deleted,
     save-failed, tasks-unreadable, backup-failed, export-failed, open-failed, autostart-refused,
     file-unreadable, file-damaged, file-too-new,
 }
+/// When a new task is for. `other` is a date that has no button of its own.
+export enum When { today, tomorrow, week, month, other }
 export enum TitleIssue { none, empty, too-long }
 /// Why there is no task list to show.
 export enum StartProblem { none, damaged, missing, too-new, in-use, unreadable }
@@ -83,6 +85,8 @@ export global App {
     /// Index of the chosen task in its list, or -1.
     in-out property <int> current: -1;
     in-out property <TitleIssue> add-issue;
+    /// What the field for new tasks holds.
+    in-out property <string> add-title;
     /// By days, weeks or months.
     callback step(by: int);
     callback go-today();
@@ -90,6 +94,21 @@ export global App {
     callback open-day(key: string);
     /// Returns the row of the new task, or -1 if it was not added.
     callback add(title: string) -> int;
+
+    // The form with everything else about a new task. Its title is in the field above it.
+    in-out property <bool> draft-open;
+    in property <When> draft-when;
+    in property <string> draft-date;
+    in-out property <bool> draft-important;
+    in-out property <string> draft-note;
+    /// A note that was typed before is still there, and the rest along with it.
+    callback open-draft();
+    callback draft-for(when: When);
+    /// Forgets what is in the form.
+    callback cancel-draft();
+    /// Closes the form if the task was added. Returns its row, or -1 if it is not on this page.
+    callback add-draft() -> int;
+
     callback toggle(id: string);
     callback toggle-important(id: string);
     callback move(id: string, to-index: int);
@@ -116,6 +135,8 @@ export global App {
     in property <Notice> notice;
     /// How many tasks it is about.
     in property <int> notice-tasks;
+    /// The day, week or month it is about.
+    in property <string> notice-date;
     /// It tells of something that worked.
     in property <bool> notice-is-good;
     callback dismiss-notice();
@@ -144,6 +165,7 @@ export global App {
     in property <[CalendarDay]> calendar-days;
     /// Index of the day the keyboard is on.
     in property <int> calendar-current;
+    /// Without an id it is for the form of a new task.
     callback show-calendar(id: string);
     callback calendar-step-days(days: int);
     callback calendar-step-months(months: int);

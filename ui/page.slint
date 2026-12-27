@@ -1,5 +1,6 @@
-import { App, View } from "app.slint";
+import { App, TitleIssue, View } from "app.slint";
 import { Meter, TextButton } from "components.slint";
+import { Composer } from "compose.slint";
 import { DayView } from "day.slint";
 import { DetailPanel } from "detail.slint";
 import { Notch } from "frame.slint";
@@ -32,6 +33,27 @@ export component PageView inherits Rectangle {
         if (root.covered && !App.close-detail()) { return; }
         add.focus();
     }
+    /// Opens the form for a new task, or closes it.
+    public function toggle-form() {
+        if (App.draft-open) {
+            root.close-form();
+            return;
+        }
+        if (root.covered && !App.close-detail()) { return; }
+        App.open-draft();
+        add.focus();
+    }
+    /// What is in the form stays for the next time.
+    public function close-form() {
+        App.draft-open = false;
+        App.add-issue = TitleIssue.none;
+        add.focus();
+    }
+    public function add-draft() {
+        add.submit();
+        // Either there is something to correct, or the next task can be typed.
+        add.focus();
+    }
     public function focus-list() {
         root.focus-body(true);
     }
@@ -61,9 +83,15 @@ export component PageView inherits Rectangle {
         }
     }
 
+    property <View> view: App.view;
+    changed view => { App.draft-open = false; }
+
     // A field that disappears takes the keyboard with it, shortcuts included. In the settings the
     // keyboard is somewhere else, and nothing hidden may take it.
-    changed covered => { if (self.visible && self.covered) { detail.focus-title(); } }
+    changed covered => {
+        if (self.covered) { App.draft-open = false; }
+        if (self.visible && self.covered) { detail.focus-title(); }
+    }
     changed panel-open => {
         if (self.visible && !self.panel-open && !day.has-focus && !week.has-focus && !month.has-focus
             && !add.has-focus) {
@@ -165,6 +193,11 @@ export component PageView inherits Rectangle {
         full: !root.wide;
         closed => { if (App.close-detail()) { root.focus-body(true); } }
     }
+    if App.draft-open && !root.covered: TouchArea {
+        // A click beside the form closes it.
+        clicked => { root.close-form(); }
+        scroll-event(event) => { accept }
+    }
     add := Notch {
         y: 0;
         width: clamp(root.width * 0.52, 260px, 520px * Theme.scale);
@@ -175,6 +208,17 @@ export component PageView inherits Rectangle {
             : root.on-month ? (App.is-current ? @tr("This month") : App.title)
             : App.cell < 7 ? App.week[App.cell].weekday + " " + App.week[App.cell].number
             : App.is-current ? @tr("This week") : @tr("Any day");
-        added(row) => { if (root.on-day) { day.reveal(row); } }
+        added(row) => { if (root.on-day && row >= 0) { day.reveal(row); } }
+        form => { root.toggle-form(); }
+    }
+    if App.draft-open && !root.covered: Composer {
+        width: min(max(add.width - 24px, 380px * Theme.scale), root.width - 32px);
+        x: clamp(add.x + (add.width - self.width) / 2, 16px, root.width - self.width - 16px);
+        y: add.height + 6px;
+        add => { root.add-draft(); }
+        cancel => {
+            App.cancel-draft();
+            root.close-form();
+        }
     }
 }

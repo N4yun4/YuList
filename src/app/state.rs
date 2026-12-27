@@ -266,11 +266,22 @@ impl AppState {
         period: Period,
         now: Timestamp,
     ) -> Result<u64, ActionError> {
+        self.add_with(title, "", false, period, now)
+    }
+
+    pub fn add_with(
+        &mut self,
+        title: &str,
+        note: &str,
+        important: bool,
+        period: Period,
+        now: Timestamp,
+    ) -> Result<u64, ActionError> {
         let task = Task {
             id: self.store.next_id()?,
             title: clean_title(title)?,
-            note: String::new(),
-            important: false,
+            note: note.to_owned(),
+            important,
             done_at: None,
             period,
             origin: None,
@@ -280,6 +291,11 @@ impl AppState {
         let id = task.id;
         let changes = self.place_in(task)?;
         self.commit(changes, period)?;
+        // Without the task there is nothing to see in another place.
+        let here = (self.page, self.selected);
+        if let Some(undo) = &mut self.undo {
+            undo.place = here;
+        }
         Ok(id)
     }
 

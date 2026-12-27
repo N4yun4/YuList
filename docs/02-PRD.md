@@ -51,6 +51,7 @@ Tugas bulan bisa **diturunkan** ke minggu atau hari dengan drag atau menu. Tugas
 **F1. Kelola tugas**
 - Tambah, ubah, tandai selesai, hapus, dan urutkan dengan drag.
 - Isi tugas: judul (wajib, maksimal 200 karakter), catatan (opsional), tanda penting, periode.
+- Kolom di atas setiap halaman menambah tugas hanya dari judulnya. Tombol + membuka formulir lengkap: Hari ini, Besok, Minggu ini, Bulan ini, atau tanggal lain, tanda penting, dan catatan. Tugas yang masuk ke halaman lain dikonfirmasi dengan "Ditambahkan ke …" dan tombol Urungkan.
 - Tugas selesai tetap di tempatnya dengan teks redup dan bisa dibatalkan.
 - Hapus menampilkan "Tugas dihapus · Urungkan" selama 6 detik.
 - Urungkan berlaku untuk satu aksi terakhir, termasuk "Pindahkan semua" yang dihitung sebagai satu aksi.
@@ -287,6 +288,7 @@ Jendela adalah satu lembar kaca berwarna. Halaman, kartu, dan tombol ada di atas
 | Tombol | Aksi |
 |---|---|
 | `Ctrl+N` | Tambah tugas |
+| `Ctrl+Shift+N` | Tambah tugas dengan detail (formulir) |
 | `Ctrl+0` | Beranda |
 | `Ctrl+1` / `2` / `3` / `4` | Hari / Minggu / Bulan / Ringkasan (mulai M4) |
 | `Ctrl+T` | Kembali ke hari ini |

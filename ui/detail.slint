@@ -3,13 +3,13 @@ import { CalendarPopup } from "calendar.slint";
 import { Icon, IconButton, Icons, ImportantDot, Pressable, Switch, TextBox } from "components.slint";
 import { Theme } from "theme.slint";
 
-component Separator inherits Rectangle {
+export component Separator inherits Rectangle {
     height: 1px;
     background: Theme.line;
 }
 
-/// A full-width line of the panel: icon, text, and something at the end.
-component Line inherits Pressable {
+/// A full-width line of a panel: icon, text, and something at the end.
+export component Line inherits Pressable {
     in property <string> icon;
     in property <string> text;
     height: 40px * Theme.scale;
