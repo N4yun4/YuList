@@ -93,7 +93,8 @@ fn main() {
             .only
             .iter()
             .map(|day| date.first_of_month().saturating_add((day - 1).days()));
-        app.set_days(id, only.collect()).unwrap();
+        app.set_dates(id, period, only.collect(), task.daily)
+            .unwrap();
         for day in task.ticked {
             let day = today.checked_add(day.days()).unwrap();
             app.toggle_on(id, Some(day), Timestamp::now()).unwrap();

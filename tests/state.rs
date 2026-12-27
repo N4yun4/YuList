@@ -680,7 +680,8 @@ fn a_daily_target_can_be_for_some_days_only() {
     let day = |n| date(2027, 1, n);
     app.toggle_on(id, Some(day(5)), stamp()).unwrap();
     app.toggle_on(id, Some(day(6)), stamp()).unwrap();
-    app.set_days(id, (6..=9).map(day).collect()).unwrap();
+    app.set_dates(id, JANUARY, (6..=9).map(day).collect(), true)
+        .unwrap();
     let on = |app: &AppState, n| items(app, Period::Day(day(n))).len();
     assert_eq!([5, 6, 9, 10].map(|n| on(&app, n)), [0, 1, 1, 0]);
     // The tick of the 5th does not count, and is still there if that day comes back.
@@ -692,7 +693,8 @@ fn a_daily_target_can_be_for_some_days_only() {
     assert_eq!(stored(&app, id).ticks, [day(5), day(6), day(9)]);
 
     // All days, however they are chosen, are stored as such; no day at all makes no sense.
-    app.set_days(id, (1..=31).map(day).collect()).unwrap();
+    app.set_dates(id, JANUARY, (1..=31).map(day).collect(), true)
+        .unwrap();
     assert_eq!(stored(&app, id).days, []);
     assert_eq!(shown(&app).kept, Some((3, 31)));
     app.undo().unwrap();

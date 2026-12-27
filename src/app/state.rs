@@ -59,6 +59,19 @@ impl Group {
     }
 }
 
+/// Puts a task in another period. It remembers the week or month it was a target of.
+fn relocate(task: &mut Task, period: Period) {
+    if task.period == period {
+        return;
+    }
+    let coarser = |origin: &Period| origin.key().0 > period.key().0;
+    task.origin = task.origin.or(Some(task.period)).filter(coarser);
+    task.period = period;
+    if matches!(period, Period::Day(_)) {
+        task.daily = false;
+    }
+}
+
 /// The last of the days that is not after `day`, or else the first one.
 fn nearest(days: &[Date], day: Date) -> Option<Date> {
     let before = days.iter().rev().find(|&&other| other <= day);
@@ -494,12 +507,7 @@ impl AppState {
         if from == period {
             return Ok(());
         }
-        let coarser = |origin: &Period| origin.key().0 > period.key().0;
-        task.origin = task.origin.or(Some(from)).filter(coarser);
-        task.period = period;
-        if matches!(period, Period::Day(_)) {
-            task.daily = false;
-        }
+        relocate(&mut task, period);
         let changes = self.place_in(task)?;
         self.commit(changes, from)
     }
@@ -543,7 +551,17 @@ impl AppState {
         if task.daily == daily || matches!(task.period, Period::Day(_)) {
             return Ok(());
         }
-        task.daily = daily;
+        self.make_daily(&mut task, daily);
+        let period = task.period;
+        self.commit(vec![Change::Put(task)], period)
+    }
+
+    fn make_daily(&self, task: &mut Task, daily: bool) {
+        if !daily || task.daily {
+            task.daily = daily;
+            return;
+        }
+        task.daily = true;
         if let Some(done) = task.done_at.take() {
             let done = done.to_zoned_datetime(TimeZone::system()).datetime();
             let day = logical_today(done, self.settings.day_start_hour);
@@ -551,8 +569,6 @@ impl AppState {
                 task.tick(day);
             }
         }
-        let period = task.period;
-        self.commit(vec![Change::Put(task)], period)
     }
 
     /// All days are stored as none, so that they are still all of them in another month.
@@ -564,16 +580,31 @@ impl AppState {
         days
     }
 
-    /// Sets the days a daily target is for. The other days keep their ticks, which do not count.
-    pub fn set_days(&mut self, id: u64, days: Vec<Date>) -> Result<(), ActionError> {
-        let mut task = self.task(id)?;
-        let days = self.stored_days(task.period, &days);
-        if task.days == days || !task.is_daily() {
+    /// Moves a task to a period if it is not there yet, and sets the days that it is for if it is
+    /// a daily target. Other days keep their ticks, which do not count.
+    pub fn set_dates(
+        &mut self,
+        id: u64,
+        period: Period,
+        days: Vec<Date>,
+        daily: bool,
+    ) -> Result<(), ActionError> {
+        let old = self.task(id)?;
+        let mut task = old.clone();
+        relocate(&mut task, period);
+        self.make_daily(&mut task, daily && !matches!(period, Period::Day(_)));
+        task.days = match task.daily {
+            true => self.stored_days(period, &days),
+            false => Vec::new(),
+        };
+        if task == old {
             return Ok(());
         }
-        task.days = days;
-        let period = task.period;
-        self.commit(vec![Change::Put(task)], period)
+        let changes = match old.period == period {
+            true => vec![Change::Put(task)],
+            false => self.place_in(task)?,
+        };
+        self.commit(changes, old.period)
     }
 
     pub fn delete(&mut self, id: u64) -> Result<(), ActionError> {

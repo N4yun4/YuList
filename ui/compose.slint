@@ -1,7 +1,7 @@
 import { App, TitleIssue, When } from "app.slint";
 import { CalendarPopup } from "calendar.slint";
 import { Icons, Pressable, Switch, TextBox, TextButton } from "components.slint";
-import { DaysLine, Line, Separator } from "detail.slint";
+import { Line, Separator } from "detail.slint";
 import { Theme } from "theme.slint";
 
 component Chip inherits Pressable {
@@ -85,16 +85,15 @@ export component Composer inherits Rectangle {
             }
         }
         if App.draft-is-target: Line {
-            label: @tr("Every day");
+            label: App.draft-some-days ? @tr("On the chosen dates") : @tr("Every day");
             accessible-role: switch;
             accessible-checkable: true;
             accessible-checked: App.draft-daily;
             icon: Icons.repeat;
-            text: @tr("Every day");
-            clicked => { App.draft-daily = !App.draft-daily; }
+            text: self.label;
+            clicked => { App.toggle-draft-daily(); }
             Switch { on: App.draft-daily; }
         }
-        if App.draft-is-target && App.draft-daily: DaysLine { days: App.draft-days; }
         Line {
             label: @tr("Important");
             accessible-role: switch;

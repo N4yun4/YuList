@@ -2,10 +2,10 @@
 
 use jiff::ToSpan;
 use jiff::civil::Date;
-use slint::{ModelRc, SharedString};
+use slint::{Model, ModelRc, SharedString};
 
 use super::{Bridge, Notice, TitleIssue, issue};
-use crate::app::calendar::Calendar;
+use crate::app::calendar::{Calendar, ranges};
 use crate::app::{AppState, locale};
 use crate::domain::{Period, Task, TitleError, clean_title};
 use crate::store::StoreError;
@@ -49,6 +49,7 @@ impl Bridge {
 
     /// Saves the panel before it goes. Returns false if text would be lost with it.
     pub(super) fn leave_detail(&self) -> bool {
+        self.finish_calendar();
         if !self.save_detail() {
             return false;
         }
@@ -100,8 +101,9 @@ impl Bridge {
             app.set_detail_daily(task.is_daily());
             if let Some(state) = self.state.borrow().as_ref() {
                 let origin = task.origin.map(|origin| self.name_of(state, origin));
-                app.set_detail_date(self.name_of(state, task.period));
-                app.set_detail_days(super::days::text(state, task.period, &task.days));
+                let some = task.is_daily() && !task.days.is_empty();
+                app.set_detail_date(self.name_with(state, task.period, some, &task.days));
+                app.set_detail_some_days(some);
                 app.set_detail_origin(origin.unwrap_or_default());
             }
         });
@@ -196,39 +198,62 @@ impl Bridge {
 
     // The calendar
 
+    /// A period, and the dates in it if a target is only for `some` of them.
+    pub(super) fn name_with(
+        &self,
+        state: &AppState,
+        period: Period,
+        some: bool,
+        days: &[Date],
+    ) -> SharedString {
+        let name = self.name_of(state, period);
+        match some {
+            true => format!("{name}: {}", ranges(&state.days_in(period, days))).into(),
+            false => name,
+        }
+    }
+
     pub(super) fn show_calendar(&self, id: SharedString) {
-        let period = match self.stored_task(&id) {
-            Ok(Some(task)) => Some(task.period),
-            _ if id.is_empty() => self.draft.get(),
+        let of = match self.stored_task(&id) {
+            Ok(Some(task)) => Some((task.period, task.is_daily(), task.days)),
+            _ if id.is_empty() => self.draft.get().map(|period| {
+                let daily = self.ui(|_, app| app.get_draft_daily());
+                (period, daily, self.draft_days.borrow().clone())
+            }),
             _ => None,
         };
-        let Some(period) = period else { return };
-        let Some((today, first_day)) = self
-            .state
-            .borrow()
-            .as_ref()
-            .map(|state| (state.today(), state.first_day()))
-        else {
+        let Some((period, daily, days)) = of else {
+            return;
+        };
+        let found = self.state.borrow().as_ref().map(|state| {
+            let days = match daily {
+                true => state.days_in(period, &days),
+                false => Vec::new(),
+            };
+            (state.today(), state.first_day(), days)
+        });
+        let Some((today, first_day, days)) = found else {
             return;
         };
         // A target starts at today if that is in its week or month.
-        let (chosen, focused) = match period {
-            Period::Day(date) => (Some(date), date),
-            week @ Period::Week(monday) => {
-                let current = Period::week_containing(today, first_day) == week;
-                (None, if current { today } else { monday })
+        let (chosen, focused, target) = match period {
+            Period::Day(date) => (vec![date], date, None),
+            _ => {
+                let (first, last) = period.range(first_day);
+                (days, today.clamp(first, last), Some(period))
             }
-            month @ Period::Month { year, month: m } => {
-                let current = Period::month_containing(today) == month;
-                let first = Date::new(year, m, 1).unwrap_or(today);
-                (None, if current { today } else { first })
-            }
+        };
+        let focused = match chosen.contains(&focused) {
+            true => focused,
+            false => chosen.first().copied().unwrap_or(focused),
         };
         self.calendar_task.replace(id);
         self.draw_calendar(Calendar {
             chosen,
             focused,
             first_day,
+            target,
+            changed: false,
         });
     }
 
@@ -240,49 +265,141 @@ impl Bridge {
         self.step_calendar(months.months());
     }
 
-    pub(super) fn step_calendar(&self, span: jiff::Span) {
-        let calendar = *self.calendar.borrow();
+    fn step_calendar(&self, span: jiff::Span) {
+        let calendar = self.calendar.borrow().clone();
         if let Some(mut calendar) = calendar {
             calendar.step(span);
             self.draw_calendar(calendar);
         }
     }
 
-    pub(super) fn draw_calendar(&self, calendar: Calendar) {
+    fn draw_calendar(&self, calendar: Calendar) {
         let lang = self.lang.get();
-        let Some(today) = self.state.borrow().as_ref().map(AppState::today) else {
-            return;
-        };
         self.ui(|_, app| {
             app.set_calendar_title(locale::month_title(lang, calendar.focused).into());
             app.set_calendar_weekdays(ModelRc::from(calendar.weekdays(lang).as_slice()));
-            app.set_calendar_days(ModelRc::from(calendar.days(lang, today).as_slice()));
             app.set_calendar_current(calendar.focused_index());
         });
+        self.mark_dates(&calendar, &calendar.chosen);
         *self.calendar.borrow_mut() = Some(calendar);
     }
 
-    pub(super) fn pick_day(&self, index: i32) {
-        self.pick(|calendar| Period::Day(calendar.date(index)));
+    fn mark_dates(&self, calendar: &Calendar, chosen: &[Date]) {
+        let Some(today) = self.state.borrow().as_ref().map(AppState::today) else {
+            return;
+        };
+        let days = calendar.days(self.lang.get(), today, chosen);
+        // Row by row, as the mouse may be held down on one.
+        if self.calendar_days.row_count() != days.len() {
+            self.calendar_days.set_vec(days);
+            return;
+        }
+        for (row, day) in days.into_iter().enumerate() {
+            if self.calendar_days.row_data(row).as_ref() != Some(&day) {
+                self.calendar_days.set_row_data(row, day);
+            }
+        }
+    }
+
+    /// Shows what letting go of the mouse would choose. Without a place, what is chosen.
+    pub(super) fn calendar_drag(&self, from: i32, to: i32) {
+        if let Some(calendar) = self.calendar.borrow().as_ref() {
+            let dates = match from < 0 {
+                true => calendar.chosen.clone(),
+                false => calendar.picked(calendar.date(from), calendar.date(to), false),
+            };
+            self.mark_dates(calendar, &dates);
+        }
+    }
+
+    /// Chooses a day, or several between two places. Returns whether the calendar is done with:
+    /// the date of a task is only one, while more can be added to those of a target.
+    pub(super) fn pick_days(&self, from: i32, to: i32) -> bool {
+        let calendar = self.calendar.borrow().clone();
+        let Some(calendar) = calendar else {
+            return true;
+        };
+        let (from, to) = (calendar.date(from), calendar.date(to));
+        let single = calendar.target.is_none() && from == to;
+        let dates = calendar.picked(from, to, false);
+        self.choose_dates(calendar, dates, from);
+        single
+    }
+
+    /// The Enter key: takes the day it is on, unless dates of a target are chosen already.
+    pub(super) fn calendar_enter(&self) -> bool {
+        let current = self.calendar.borrow().as_ref().and_then(|calendar| {
+            let done = calendar.target.is_some() && !calendar.chosen.is_empty();
+            (!done).then(|| calendar.focused_index())
+        });
+        if let Some(index) = current {
+            self.pick_days(index, index);
+        }
+        true
+    }
+
+    /// Goes some days on and chooses all that are on the way.
+    pub(super) fn calendar_extend(&self, days: i32) {
+        let calendar = self.calendar.borrow().clone();
+        let Some(calendar) = calendar else { return };
+        let to = calendar.focused.saturating_add(days.days());
+        let dates = calendar.picked(calendar.focused, to, true);
+        // Further on is another month.
+        if dates.contains(&to) {
+            self.choose_dates(calendar, dates, to);
+        }
+    }
+
+    fn choose_dates(&self, mut calendar: Calendar, dates: Vec<Date>, focused: Date) {
+        calendar.focused = focused;
+        let several = dates.len() > 1;
+        let period = calendar.choose(dates);
+        if self.calendar_task.borrow().is_empty() {
+            self.draft_days.replace(calendar.chosen.clone());
+            self.ui(|_, app| app.set_draft_daily(several));
+            self.set_draft(period);
+        }
+        self.draw_calendar(calendar);
+    }
+
+    /// The calendar is closed. Only now is a stored task changed, so that it is one step to undo.
+    pub(super) fn finish_calendar(&self) {
+        let id = self.calendar_task.borrow().clone();
+        if id.is_empty() {
+            return;
+        }
+        let chosen = self.calendar.borrow_mut().as_mut().and_then(|calendar| {
+            let dates = calendar.chosen.clone();
+            let period = calendar.clone().choose(dates.clone());
+            std::mem::take(&mut calendar.changed).then_some((period, dates))
+        });
+        if let Some((period, dates)) = chosen {
+            let daily = dates.len() > 1;
+            self.act_on(&id, |state, id| state.set_dates(id, period, dates, daily));
+        }
     }
 
     pub(super) fn pick_week(&self) {
-        self.pick(|calendar| Period::week_containing(calendar.focused, calendar.first_day));
+        self.pick_whole(|calendar| Period::week_containing(calendar.focused, calendar.first_day));
     }
 
     pub(super) fn pick_month(&self) {
-        self.pick(|calendar| Period::month_containing(calendar.focused));
+        self.pick_whole(|calendar| Period::month_containing(calendar.focused));
     }
 
     /// Moves the task that the calendar was opened for, also if it is still to be added.
-    fn pick(&self, period: impl FnOnce(&Calendar) -> Period) {
-        let period = self.calendar.borrow().as_ref().map(period);
+    fn pick_whole(&self, period: impl FnOnce(&Calendar) -> Period) {
+        let period = self.calendar.borrow_mut().take().as_ref().map(period);
         let id = self.calendar_task.borrow().clone();
         let Some(period) = period else { return };
         if id.is_empty() {
+            self.draft_days.take();
             self.set_draft(period);
         } else {
-            self.act_on(&id, |state, id| state.move_to(id, period));
+            let daily = matches!(self.stored_task(&id), Ok(Some(task)) if task.daily);
+            self.act_on(&id, |state, id| {
+                state.set_dates(id, period, Vec::new(), daily)
+            });
         }
     }
 }

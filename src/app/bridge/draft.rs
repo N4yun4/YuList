@@ -2,7 +2,7 @@
 
 use jiff::{Timestamp, ToSpan};
 
-use super::{Bridge, Notice, TitleIssue, When, days, issue};
+use super::{Bridge, Notice, TitleIssue, When, issue};
 use crate::app::{ActionError, AppState};
 use crate::domain::Period;
 
@@ -47,8 +47,14 @@ impl Bridge {
             .as_ref()
             .and_then(|state| period_for(state, when));
         if let Some(period) = period {
+            self.draft_days.take();
             self.set_draft(period);
         }
+    }
+
+    pub(super) fn toggle_draft_daily(&self) {
+        self.ui(|_, app| app.set_draft_daily(!app.get_draft_daily()));
+        self.show_draft();
     }
 
     pub(super) fn set_draft(&self, period: Period) {
@@ -67,9 +73,14 @@ impl Bridge {
             .find(|&when| period_for(state, when) == Some(period));
         self.ui(|_, app| {
             app.set_draft_when(when.unwrap_or(When::Other));
-            app.set_draft_date(self.name_of(state, period));
-            app.set_draft_days(days::text(state, period, &self.draft_days.borrow()));
-            app.set_draft_is_target(!matches!(period, Period::Day(_)));
+            let days = self.draft_days.borrow();
+            let target = !matches!(period, Period::Day(_));
+            let some = target
+                && app.get_draft_daily()
+                && state.days_in(period, &days) != state.days_in(period, &[]);
+            app.set_draft_date(self.name_with(state, period, some, &days));
+            app.set_draft_some_days(some);
+            app.set_draft_is_target(target);
         });
     }
 

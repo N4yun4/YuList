@@ -5,9 +5,10 @@ import { Theme } from "theme.slint";
 component DayCell inherits Rectangle {
     in property <CalendarDay> day;
     in property <bool> current;
+    in property <bool> hovered;
     callback clicked();
     border-radius: Theme.radius;
-    background: root.day.selected ? Theme.accent : touch.has-hover ? Theme.hover : transparent;
+    background: root.day.selected ? Theme.accent : root.hovered ? Theme.hover : transparent;
     accessible-role: button;
     accessible-label: root.day.label;
     accessible-item-selected: root.day.selected;
@@ -39,13 +40,9 @@ component DayCell inherits Rectangle {
         border-color: Theme.text;
         border-radius: Theme.radius + 2px;
     }
-    touch := TouchArea {
-        mouse-cursor: pointer;
-        clicked => { root.clicked(); }
-    }
 }
 
-export component Whole inherits Pressable {
+component Whole inherits Pressable {
     height: 28px * Theme.scale;
     horizontal-stretch: 1;
     preferred-width: 20px;
@@ -63,7 +60,8 @@ export component Whole inherits Pressable {
     }
 }
 
-/// A month to pick a day from, or the week or month as a whole. Rust computes the days.
+/// A month to pick a day from, several days, or the week or month as a whole. Several are picked by
+/// dragging, or one by one for a target. Rust computes the days.
 export component CalendarPopup inherits PopupWindow {
     property <length> cell: 32px * Theme.scale;
     width: 7 * cell + 24px;
@@ -71,19 +69,29 @@ export component CalendarPopup inherits PopupWindow {
     init => { keys.focus(); }
 
     keys := FocusScope {
-        function pick(index: int) {
-            App.pick-day(index);
+        function done() {
+            App.finish-calendar();
             root.close();
         }
+        function pick(from: int, to: int) {
+            if (App.pick-days(from, to)) { self.done(); }
+        }
+        function go(days: int, choose: bool) {
+            if (choose) { App.calendar-extend(days); } else { App.calendar-step-days(days); }
+        }
         key-pressed(event) => {
-            if (event.text == Key.LeftArrow) { App.calendar-step-days(-1); return accept; }
-            if (event.text == Key.RightArrow) { App.calendar-step-days(1); return accept; }
-            if (event.text == Key.UpArrow) { App.calendar-step-days(-7); return accept; }
-            if (event.text == Key.DownArrow) { App.calendar-step-days(7); return accept; }
+            if (event.text == Key.LeftArrow) { self.go(-1, event.modifiers.shift); return accept; }
+            if (event.text == Key.RightArrow) { self.go(1, event.modifiers.shift); return accept; }
+            if (event.text == Key.UpArrow) { self.go(-7, event.modifiers.shift); return accept; }
+            if (event.text == Key.DownArrow) { self.go(7, event.modifiers.shift); return accept; }
             if (event.text == Key.PageUp) { App.calendar-step-months(-1); return accept; }
             if (event.text == Key.PageDown) { App.calendar-step-months(1); return accept; }
-            if (event.text == Key.Return || event.text == Key.Space) {
-                self.pick(App.calendar-current);
+            if (event.text == Key.Space) {
+                if (!event.repeat) { self.pick(App.calendar-current, App.calendar-current); }
+                return accept;
+            }
+            if (event.text == Key.Return) {
+                if (App.calendar-enter()) { self.done(); }
                 return accept;
             }
             reject
@@ -138,8 +146,43 @@ export component CalendarPopup inherits PopupWindow {
                     height: root.cell - 2px;
                     day: day;
                     current: i == App.calendar-current;
-                    clicked => { keys.pick(i); }
+                    hovered: touch.has-hover && touch.under == i;
+                    clicked => { keys.pick(i, i); }
                 }
+                touch := TouchArea {
+                    /// Where the drag began, or -1.
+                    property <int> from: -1;
+                    property <int> to;
+                    out property <int> under: clamp(floor(self.mouse-y / root.cell), 0, 5) * 7
+                        + clamp(floor(self.mouse-x / root.cell), 0, 6);
+                    mouse-cursor: pointer;
+                    moved => {
+                        if (self.from >= 0 && self.to != self.under) {
+                            self.to = self.under;
+                            App.calendar-drag(self.from, self.to);
+                        }
+                    }
+                    pointer-event(event) => {
+                        if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
+                            self.from = self.under;
+                            self.to = self.under;
+                            App.calendar-drag(self.from, self.to);
+                        } else if (event.kind == PointerEventKind.up && self.from >= 0) {
+                            let start = self.from;
+                            self.from = -1;
+                            keys.pick(start, self.to);
+                        } else if (event.kind == PointerEventKind.cancel && self.from >= 0) {
+                            self.from = -1;
+                            App.calendar-drag(-1, -1);
+                        }
+                    }
+                }
+            }
+            Text {
+                text: @tr("Click a date, or drag across several.");
+                color: Theme.muted;
+                font-size: Theme.small-size;
+                wrap: word-wrap;
             }
             HorizontalLayout {
                 padding-top: 4px;
@@ -158,6 +201,11 @@ export component CalendarPopup inherits PopupWindow {
                         root.close();
                     }
                 }
+            }
+            Rectangle { height: 2px; }
+            Whole {
+                label: @tr("Done");
+                clicked => { keys.done(); }
             }
         }
     }

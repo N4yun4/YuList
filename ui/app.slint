@@ -113,8 +113,9 @@ export global App {
     /// It is for a week or month, so it can be a daily target.
     in property <bool> draft-is-target;
     in-out property <bool> draft-daily;
-    /// The days a daily target is for, or nothing if it is for all.
-    in property <string> draft-days;
+    /// It is not for all days of its week or month.
+    in property <bool> draft-some-days;
+    callback toggle-draft-daily();
     in-out property <string> draft-note;
     /// A note that was typed before is still there, and the rest along with it.
     callback open-draft();
@@ -169,7 +170,8 @@ export global App {
     in property <bool> detail-important;
     in property <bool> detail-is-target;
     in property <bool> detail-daily;
-    in property <string> detail-days;
+    /// It is not for all days of its week or month.
+    in property <bool> detail-some-days;
     in property <string> detail-date;
     in property <string> detail-origin;
     in property <TitleIssue> detail-issue;
@@ -192,23 +194,19 @@ export global App {
     callback show-calendar(id: string);
     callback calendar-step-days(days: int);
     callback calendar-step-months(months: int);
-    callback pick-day(index: int);
+    /// Goes on by these days, and chooses the ones on the way.
+    callback calendar-extend(days: int);
+    /// The mouse is held down and went from one place in `calendar-days` to another. Without a
+    /// place, it was called off.
+    callback calendar-drag(from: int, to: int);
+    /// Chooses a day, or all between two places. Returns whether the calendar is done with.
+    callback pick-days(from: int, to: int) -> bool;
+    callback calendar-enter() -> bool;
+    /// Stores what was chosen.
+    callback finish-calendar();
     /// The whole week or month of the day the keyboard is on.
     callback pick-week();
     callback pick-month();
-
-    // The days a daily target is picked for
-    in property <string> picker-title;
-    /// Whole weeks; `in-month` are those that belong to the target.
-    in property <[CalendarDay]> picker-days;
-    in property <bool> picker-all;
-    /// Where the keyboard begins.
-    in property <int> picker-start;
-    /// Without an id it is for the form of a new task.
-    callback show-picker(id: string);
-    /// Chooses everything between two places in `picker-days`, or takes it out.
-    callback pick-days(from: int, to: int, on: bool);
-    callback pick-all-days();
 
     // Start problems
     in property <string> data-folder;

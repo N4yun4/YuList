@@ -899,82 +899,115 @@ fn the_sidebar_closes_opens_and_stays_the_way_it_was_left() {
     assert!(shown(&ui, "Hide the sidebar"));
 }
 
-/// The dates in the open picker with whether they are chosen.
-fn picker(ui: &Ui) -> Vec<ElementHandle> {
-    let mut found = by_role(ui, AccessibleRole::Checkbox);
-    let year = format!("{}", today().year());
-    found.retain(|c| c.accessible_label().is_some_and(|l| l.ends_with(&year)));
-    found
+/// The days of this month in the open calendar.
+fn calendar_days(ui: &Ui) -> Vec<ElementHandle> {
+    let first = today().first_of_month();
+    let days = (0..today().days_in_month()).map(|day| first + day.days());
+    let buttons = by_role(ui, AccessibleRole::Button);
+    // The date of a task and the days in the sidebar have the same names, but are wider.
+    days.map(|day| {
+        let mut found = buttons.iter().filter(|button| {
+            button
+                .accessible_label()
+                .is_some_and(|label| label == title_of(day))
+                && button.size().width < 40.
+        });
+        found.next().expect("a day of the calendar").clone()
+    })
+    .collect()
 }
 
-fn picked(ui: &Ui) -> Vec<i8> {
-    let days = (1i8..).zip(picker(ui));
-    days.filter(|(_, day)| day.accessible_checked() == Some(true))
+fn marked(ui: &Ui) -> Vec<i8> {
+    let days = (1i8..).zip(calendar_days(ui));
+    days.filter(|(_, day)| day.accessible_item_selected() == Some(true))
         .map(|(number, _)| number)
         .collect()
 }
 
-#[test]
-fn a_daily_target_is_added_for_some_dates_by_dragging() {
-    let (dir, ui) = start_on(Page::Month, &[]);
-    click(&one(&ui, PLUS));
-    type_text(&ui, "push-ups");
-    assert!(all(&ui, "Dates").is_empty());
-    click(&daily_switch(&ui).unwrap());
-    click(&one(&ui, "Dates"));
-    let days = picker(&ui);
-    assert!(days.len() >= 28);
-    assert_eq!(picked(&ui).len(), days.len());
-    // The first ones picked are the only ones left, in the order of the calendar.
-    // Places in a popup are reported from its own corner, which is below the line.
-    let line = one(&ui, "Dates");
+/// Drags in the calendar that opened below `line`. Places in it are reported from its own corner.
+fn drag_days(ui: &Ui, line: &ElementHandle, from: i8, to: i8) {
     let corner = line.absolute_position();
     let below = corner.y + line.size().height + 4.;
-    let place = |day: &ElementHandle| {
-        let at = middle(day);
+    let days = calendar_days(ui);
+    let place = |day: i8| {
+        let at = middle(&days[day as usize - 1]);
         LogicalPosition::new(corner.x + at.x, below + at.y)
     };
-    drag(&ui, place(&days[0]), place(&days[18]));
-    assert_eq!(picked(&ui), (1..=19).collect::<Vec<i8>>());
-    // A chosen one is taken out again, and others are added.
-    click(&picker(&ui)[4]);
-    click(&picker(&ui)[24]);
-    let expected: Vec<i8> = (1..=19).filter(|n| *n != 5).chain([25]).collect();
-    assert_eq!(picked(&ui), expected);
-    click(&one(&ui, "Done"));
-    assert!(picker(&ui).is_empty());
-    assert_eq!(
-        one(&ui, "Dates").accessible_value().unwrap(),
-        "1–4, 6–19, 25"
-    );
-    press_with(&ui, Key::Control, Key::Return);
-    assert!(!form_is_open(&ui));
-    let task = saved(dir.path(), ui).remove(0);
-    let stored: Vec<i8> = task.days.iter().map(|day| day.day()).collect();
-    assert_eq!(stored, expected);
+    drag(ui, place(from), place(to));
+}
+
+fn numbers(days: &[Date]) -> Vec<i8> {
+    days.iter().map(|day| day.day()).collect()
 }
 
 #[test]
-fn the_dates_of_a_target_are_changed_by_keyboard() {
+fn dates_are_dragged_in_the_calendar_of_a_new_task() {
+    let (dir, ui) = start_on(Page::Month, &[]);
+    click(&one(&ui, PLUS));
+    type_text(&ui, "push-ups");
+    let name = locale::month_title(locale::pick(Some("en"), &[]), today());
+    let line = one(&ui, "Date");
+    assert_eq!(line.accessible_value().unwrap(), name.as_str());
+    click(&line);
+    assert!(marked(&ui).is_empty());
+    drag_days(&ui, &line, 1, 19);
+    assert_eq!(marked(&ui), (1..=19).collect::<Vec<i8>>());
+    // It stays open for others: a chosen one is taken out again, and another is added.
+    click(&calendar_days(&ui)[4]);
+    click(&calendar_days(&ui)[24]);
+    let expected: Vec<i8> = (1..=19).filter(|n| *n != 5).chain([25]).collect();
+    assert_eq!(marked(&ui), expected);
+    click(&one(&ui, "Done"));
+    assert!(!shown(&ui, "Done"));
+    let value = one(&ui, "Date").accessible_value().unwrap();
+    assert_eq!(value, format!("{name}: 1–4, 6–19, 25"));
+    assert!(shown(&ui, "On the chosen dates"));
+    press_with(&ui, Key::Control, Key::Return);
+    assert!(!form_is_open(&ui));
+    let task = saved(dir.path(), ui).remove(0);
+    assert_eq!((task.period, task.daily), (month(), true));
+    assert_eq!(numbers(&task.days), expected);
+}
+
+#[test]
+fn a_task_of_one_day_can_be_dragged_over_several() {
+    let (dir, ui) = start_on(Page::Day, &[("push-ups", day(0))]);
+    click(&row(&ui, "push-ups"));
+    let line = calendar_button(&ui, &title_of(today()));
+    click(&line);
+    assert_eq!(marked(&ui), [today().day()]);
+    drag_days(&ui, &line, 3, 9);
+    assert_eq!(marked(&ui), [3, 4, 5, 6, 7, 8, 9]);
+    // Nothing is stored before the calendar is closed, and then it is one step to undo.
+    press(&ui, Key::Return);
+    assert!(!shown(&ui, "Done"));
+    let value = one(&ui, "Date").accessible_value().unwrap();
+    assert!(value.ends_with(": 3–9"), "{value}");
+    press(&ui, Key::Escape);
+    press_with(&ui, Key::Control, "z");
+    let task = saved(dir.path(), ui).remove(0);
+    assert_eq!((task.period, task.daily), (day(0), false));
+}
+
+#[test]
+fn dates_of_a_target_are_chosen_by_keyboard_in_another_month() {
     let (dir, ui) = start_on(Page::Month, &[("push-ups", month())]);
     click(&row(&ui, "push-ups"));
-    click(&daily_switch(&ui).unwrap());
-    click(&one(&ui, "Dates"));
-    let start = today().day();
+    click(&one(&ui, "Date"));
+    press(&ui, Key::PageDown);
+    let next = today().saturating_add(1.month());
     // Towards the middle of the month, where there is room.
-    let (arrow, end) = match start > 15 {
-        true => (Key::LeftArrow, start - 3),
-        false => (Key::RightArrow, start + 3),
+    let (arrow, end) = match next.day() > 15 {
+        true => (Key::LeftArrow, next.day() - 3),
+        false => (Key::RightArrow, next.day() + 3),
     };
-    press(&ui, " ");
-    assert_eq!(picked(&ui), [start]);
     for _ in 0..3 {
         press_with(&ui, Key::Shift, arrow);
     }
-    let chosen: Vec<i8> = (start.min(end)..=start.max(end)).collect();
-    assert_eq!(picked(&ui), chosen);
     press(&ui, Key::Return);
-    assert!(picker(&ui).is_empty());
-    let days = saved(dir.path(), ui).remove(0).days;
-    assert_eq!(days.iter().map(|day| day.day()).collect::<Vec<_>>(), chosen);
+    assert!(!shown(&ui, "Done"));
+    let task = saved(dir.path(), ui).remove(0);
+    assert_eq!(task.period, Period::month_containing(next));
+    let chosen: Vec<i8> = (next.day().min(end)..=next.day().max(end)).collect();
+    assert_eq!(numbers(&task.days), chosen);
 }

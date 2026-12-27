@@ -23,7 +23,6 @@ use crate::store::{
 };
 
 mod data;
-mod days;
 mod detail;
 #[cfg(test)]
 mod disk_tests;
@@ -106,10 +105,10 @@ pub fn build_with(dir: &Path, run_value: Option<&str>) -> Result<Ui, StartError>
         shown: Slot::new(None),
         time: Slot::new(now()),
         calendar: RefCell::new(None),
+        calendar_days: Rc::default(),
         calendar_task: RefCell::default(),
         draft: Slot::new(None),
         draft_days: RefCell::default(),
-        picker_task: RefCell::default(),
         message_timer: Timer::default(),
         theme_timer: Timer::default(),
         backups: RefCell::default(),
@@ -192,14 +191,13 @@ pub(crate) struct Bridge {
     /// When the clock last ticked.
     time: Slot<DateTime>,
     calendar: RefCell<Option<Calendar>>,
+    calendar_days: Rc<VecModel<CalendarDay>>,
     /// The id of the task it is open for, or nothing for the form of a new task.
     calendar_task: RefCell<SharedString>,
     /// When the task in that form is for.
     draft: Slot<Option<Period>>,
     /// The days of its period that it is for, as in `Task`.
     draft_days: RefCell<Vec<Date>>,
-    /// The target whose days are being picked; empty for the new task.
-    picker_task: RefCell<SharedString>,
     message_timer: Timer,
     /// Runs only while the theme follows Windows.
     theme_timer: Timer,
@@ -239,6 +237,7 @@ impl Bridge {
         app.set_week(ModelRc::from(self.week.clone()));
         app.set_month(ModelRc::from(self.month.clone()));
         app.set_days(ModelRc::from(self.days.clone()));
+        app.set_calendar_days(ModelRc::from(self.calendar_days.clone()));
         app.set_next(ModelRc::from(self.next.clone()));
         app.set_data_folder(self.dir.to_string_lossy().as_ref().into());
         app.on_font_for(|text| locale::font_for(&text).into());
@@ -279,12 +278,14 @@ impl Bridge {
             on_check_title() => check_title;
             on_leave_field() => leave_field;
             on_show_calendar(id) => show_calendar;
-            on_show_picker(id) => show_picker;
-            on_pick_days(from, to, on) => pick_days;
-            on_pick_all_days() => pick_all_days;
             on_calendar_step_days(days) => calendar_step_days;
             on_calendar_step_months(months) => calendar_step_months;
-            on_pick_day(index) => pick_day;
+            on_calendar_extend(days) => calendar_extend;
+            on_calendar_drag(from, to) => calendar_drag;
+            on_calendar_enter() => calendar_enter;
+            on_pick_days(from, to) => pick_days;
+            on_finish_calendar() => finish_calendar;
+            on_toggle_draft_daily() => toggle_draft_daily;
             on_pick_week() => pick_week;
             on_pick_month() => pick_month;
             on_restore_backup() => restore_backup;

@@ -91,6 +91,7 @@ export component MainWindow inherits Window {
     changed ready => { keys.focus(); }
     changed notice => { if (root.message-has-focus) { root.leave-message(); } }
     changed popup-open => {
+        if (!App.popup-open) { App.finish-calendar(); }
         if (!App.popup-open && root.message-left-focus) { root.leave-message(); }
     }
 

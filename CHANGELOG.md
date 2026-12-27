@@ -17,8 +17,8 @@ section of a version as its release notes.
   shown on the day it was done.
 - Daily targets: with "Every day" on, a target is ticked anew on each day of its week or month, such
   as ten push-ups a day. It shows on how many days it was ticked so far.
-  It can also be for some dates only, such as the 1st to the 19th: click them in a small calendar, or
-  drag across them.
+- The calendar that opens from the date of a task takes several dates as well, such as the 1st to the
+  19th: drag across them, and click to add or take out others. The task is then for those dates.
 - Home page: the time, the next three tasks of today, and how far the day and the targets are. A
   chart shows how much there is on each day of this week, and how much of it is done. Click a bar to
   open its day.

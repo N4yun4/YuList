@@ -29,8 +29,8 @@ The + button opens the form for a new task:
   month as a whole. Drag a target onto a day when you take it up.
 - **Targets on each day.** Targets of the week and the month are also shown on their days, where you
   can tick them. Turn on "Every day" for a target such as "10 push-ups": it is then ticked anew on
-  each day, and shows how many days you have kept it up. Under "Dates" you choose which days it is
-  for, such as only the 1st to the 19th.
+  each day, and shows how many days you have kept it up. In the calendar behind its date, drag across
+  the days it is for, such as only the 1st to the 19th.
 - **Day view.** The tasks of one day and how many are done. Add, edit, mark as done, mark as
   important, delete and reorder them, give them a note, or move them to another date.
 - **New tasks.** Type a title in the field at the top and press `Enter`. The + button beside it, or
