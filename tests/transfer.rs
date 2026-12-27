@@ -1,0 +1,336 @@
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use jiff::Timestamp;
+use jiff::civil::{Date, date};
+use serde_json::{Value, json};
+use tempfile::TempDir;
+use yulist::domain::{Period, Task};
+use yulist::store::{
+    Accent, Change, ImportError, Settings, Store, backups, daily_backup, export, import,
+    set_aside_corrupt, wipe,
+};
+
+fn now() -> Timestamp {
+    "2027-01-10T12:00:00Z".parse().unwrap()
+}
+
+fn task(id: u64, title: &str) -> Task {
+    Task {
+        id,
+        title: title.into(),
+        note: "catatan".into(),
+        important: id.is_multiple_of(2),
+        done_at: id.is_multiple_of(3).then(now),
+        period: Period::Week(date(2027, 1, 4)),
+        origin: Some(Period::Month {
+            year: 2026,
+            month: 12,
+        }),
+        order: -(id as i64),
+        created_at: now(),
+    }
+}
+
+/// A temporary data folder holding a store with two tasks.
+fn filled() -> (TempDir, Store) {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::open(dir.path()).unwrap();
+    store
+        .apply(&[
+            Change::Put(task(1, "beli galon")),
+            Change::Put(task(3, "cuci baju")),
+        ])
+        .unwrap();
+    (dir, store)
+}
+
+fn names(dir: &Path) -> Vec<String> {
+    let mut names: Vec<String> = fs::read_dir(dir)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+        .collect();
+    names.sort();
+    names
+}
+
+fn write(dir: &Path, content: &str) -> PathBuf {
+    let path = dir.join("input.json");
+    fs::write(&path, content).unwrap();
+    path
+}
+
+/// An export of one valid task, altered by `edit`.
+fn document(edit: impl FnOnce(&mut Value)) -> String {
+    let mut document = json!({"app": "YuList", "schema": 1, "tasks": [task(10, "baru")]});
+    edit(&mut document);
+    document.to_string()
+}
+
+fn assert_rejected(content: &str, expected: ImportError) {
+    let (dir, store) = filled();
+    let before = store.all().unwrap();
+    let path = write(dir.path(), content);
+    assert_eq!(
+        import(&store, &path, dir.path(), now()),
+        Err(expected),
+        "{content}"
+    );
+    assert_eq!(store.all().unwrap(), before);
+    assert!(backups(dir.path()).is_empty());
+}
+
+#[test]
+fn export_import_round_trip() {
+    let (dir, store) = filled();
+    let before = store.all().unwrap();
+    let path = dir.path().join("export.json");
+    fs::write(&path, "an older export the user chose to overwrite").unwrap();
+    export(&store, &path).unwrap();
+
+    let written: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    assert_eq!(written["app"], "YuList");
+    assert_eq!(written["schema"], 1);
+    assert!(!dir.path().join("export.json.tmp").exists());
+
+    let other = tempfile::tempdir().unwrap();
+    let target = Store::open(other.path()).unwrap();
+    assert_eq!(import(&target, &path, other.path(), now()), Ok(2));
+    assert_eq!(target.all().unwrap(), before);
+}
+
+#[test]
+fn failed_export_leaves_nothing_behind() {
+    let (dir, store) = filled();
+    let target = dir.path().join("taken");
+    fs::create_dir(&target).unwrap();
+    assert!(export(&store, &target).is_err());
+    assert!(!dir.path().join("taken.tmp").exists());
+}
+
+#[test]
+fn daily_backup_once_and_keeps_seven() {
+    let (dir, store) = filled();
+    let folder = dir.path().join("backups");
+    let export_path = dir.path().join("export.json");
+    export(&store, &export_path).unwrap();
+    import(&store, &export_path, dir.path(), now()).unwrap();
+    let safety = names(&folder);
+    assert_eq!(safety.len(), 1);
+
+    let day = |n: i8| -> Date { date(2027, 1, n) };
+    for n in 1..=9 {
+        assert_eq!(daily_backup(&store, dir.path(), day(n)), Ok(true));
+        assert_eq!(daily_backup(&store, dir.path(), day(n)), Ok(false));
+    }
+
+    let mut expected = safety;
+    expected.extend((3..=9).map(|n| format!("yulist-2027-01-0{n}.json")));
+    expected.sort();
+    assert_eq!(names(&folder), expected);
+}
+
+#[test]
+fn backup_just_written_survives_a_clock_set_back() {
+    let (dir, store) = filled();
+    for n in 10..17 {
+        daily_backup(&store, dir.path(), date(2027, 2, n)).unwrap();
+    }
+    assert_eq!(daily_backup(&store, dir.path(), date(2027, 1, 1)), Ok(true));
+    let names = names(&dir.path().join("backups"));
+    assert_eq!(names.len(), 7);
+    assert!(names.contains(&"yulist-2027-01-01.json".to_string()));
+}
+
+#[test]
+fn empty_store_is_not_backed_up() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::open(dir.path()).unwrap();
+    for n in 1..=7 {
+        let path = dir.path().join("backups");
+        fs::create_dir_all(&path).unwrap();
+        fs::write(path.join(format!("yulist-2027-01-0{n}.json")), "good").unwrap();
+    }
+    let before = names(&dir.path().join("backups"));
+    assert_eq!(
+        daily_backup(&store, dir.path(), date(2027, 1, 8)),
+        Ok(false)
+    );
+    assert_eq!(names(&dir.path().join("backups")), before);
+}
+
+#[test]
+fn backups_are_newest_first_and_skip_what_is_unreadable() {
+    let (dir, store) = filled();
+    assert!(backups(dir.path()).is_empty());
+    daily_backup(&store, dir.path(), date(2027, 1, 9)).unwrap();
+    daily_backup(&store, dir.path(), date(2027, 1, 10)).unwrap();
+    wipe(&store, dir.path(), now()).unwrap();
+
+    let folder = dir.path().join("backups");
+    let good = fs::read(folder.join("yulist-2027-01-09.json")).unwrap();
+    fs::write(folder.join("yulist-2027-01-11.json"), "{\"app\":").unwrap();
+    fs::write(folder.join("yulist-2027-01-12.json"), [0xff, 0xfe, 0]).unwrap();
+    fs::write(folder.join("yulist-2027-13-01.json"), &good).unwrap();
+    fs::write(folder.join("before-wipe-x.json"), &good).unwrap();
+    fs::write(folder.join("before-wipe-9223372036854775807.json"), &good).unwrap();
+    fs::write(folder.join("yulist-2027-01-13.json.tmp"), &good).unwrap();
+    fs::write(folder.join("é.json"), &good).unwrap();
+    fs::create_dir(folder.join("yulist-2027-01-14.json")).unwrap();
+
+    let found: Vec<(String, Date, usize)> = backups(dir.path())
+        .into_iter()
+        .map(|b| {
+            let name = b.path.file_name().unwrap().to_string_lossy().into_owned();
+            (name, b.date, b.tasks)
+        })
+        .collect();
+    let wiped = format!("before-wipe-{}.json", now().as_millisecond());
+    assert_eq!(
+        found,
+        [
+            (wiped, date(2027, 1, 10), 2),
+            ("yulist-2027-01-10.json".into(), date(2027, 1, 10), 2),
+            ("yulist-2027-01-09.json".into(), date(2027, 1, 9), 2),
+        ]
+    );
+}
+
+#[test]
+fn rejects_newer_schema() {
+    // A later format may not have tasks of today's shape at all.
+    assert_rejected(
+        r#"{"app":"YuList","schema":2,"tasks":{}}"#,
+        ImportError::TooNew(2),
+    );
+}
+
+#[test]
+fn rejects_truncated_file() {
+    let whole = document(|_| {});
+    assert_rejected(&whole[..whole.len() / 2], ImportError::Invalid);
+}
+
+#[test]
+fn rejects_other_json() {
+    assert_rejected(r#"{"name":"package","tasks":[]}"#, ImportError::NotYuList);
+    assert_rejected("[1,2,3]", ImportError::NotYuList);
+    assert_rejected(
+        &document(|d| d["app"] = json!("Other")),
+        ImportError::NotYuList,
+    );
+    assert_rejected(&document(|d| d["schema"] = json!(0)), ImportError::Invalid);
+    assert_rejected(
+        &document(|d| d["tasks"] = json!(null)),
+        ImportError::Invalid,
+    );
+}
+
+#[test]
+fn rejects_duplicate_ids() {
+    let content = document(|d| d["tasks"] = json!([task(10, "a"), task(10, "b")]));
+    assert_rejected(&content, ImportError::Invalid);
+}
+
+#[test]
+fn rejects_reserved_id() {
+    let content = document(|d| d["tasks"][0]["id"] = json!(u64::MAX));
+    assert_rejected(&content, ImportError::Invalid);
+}
+
+#[test]
+fn rejects_empty_title() {
+    let long = "a".repeat(201);
+    for title in ["", "   ", " padded ", "two\nlines", long.as_str()] {
+        let content = document(|d| d["tasks"][0]["title"] = json!(title));
+        assert_rejected(&content, ImportError::Invalid);
+    }
+}
+
+#[test]
+fn rejects_invalid_period() {
+    let bad = [
+        json!({"Month": {"year": 2027, "month": 13}}),
+        json!({"Month": {"year": 2027, "month": 0}}),
+        json!({"Month": {"year": 10000, "month": 1}}),
+        json!({"Week": "2027-01-05"}),
+        json!({"Day": "2027-02-30"}),
+    ];
+    for period in bad {
+        for field in ["period", "origin"] {
+            let content = document(|d| d["tasks"][0][field] = period.clone());
+            assert_rejected(&content, ImportError::Invalid);
+        }
+    }
+}
+
+#[test]
+fn missing_import_file_is_an_io_error() {
+    let (dir, store) = filled();
+    let missing = dir.path().join("nothing.json");
+    assert!(matches!(
+        import(&store, &missing, dir.path(), now()),
+        Err(ImportError::Io(_))
+    ));
+}
+
+#[test]
+fn wipe_keeps_settings_and_can_be_restored() {
+    let (dir, store) = filled();
+    let before = store.all().unwrap();
+    let settings = Settings {
+        accent: Accent::Green,
+        ..Settings::default()
+    };
+    store.save_settings(&settings).unwrap();
+
+    wipe(&store, dir.path(), now()).unwrap();
+    assert!(store.all().unwrap().is_empty());
+    assert_eq!(store.settings().unwrap(), settings);
+
+    let backup = backups(dir.path()).remove(0);
+    assert_eq!(import(&store, &backup.path, dir.path(), now()), Ok(2));
+    assert_eq!(store.all().unwrap(), before);
+}
+
+#[test]
+fn safety_backups_never_overwrite_each_other() {
+    let (dir, store) = filled();
+    wipe(&store, dir.path(), now()).unwrap();
+    wipe(&store, dir.path(), now()).unwrap();
+    let mut counts: Vec<usize> = backups(dir.path()).iter().map(|b| b.tasks).collect();
+    counts.sort();
+    assert_eq!(counts, [0, 2]);
+}
+
+#[test]
+fn import_is_refused_when_backup_cannot_be_written() {
+    let (dir, store) = filled();
+    let before = store.all().unwrap();
+    fs::write(dir.path().join("backups"), "not a folder").unwrap();
+    let path = write(dir.path(), &document(|_| {}));
+
+    assert!(matches!(
+        import(&store, &path, dir.path(), now()),
+        Err(ImportError::Store(_))
+    ));
+    assert!(wipe(&store, dir.path(), now()).is_err());
+    assert_eq!(store.all().unwrap(), before);
+}
+
+#[test]
+fn corrupt_file_is_renamed_not_deleted() {
+    let dir = tempfile::tempdir().unwrap();
+    assert!(set_aside_corrupt(dir.path()).is_err());
+
+    let file = dir.path().join("yulist.redb");
+    fs::write(&file, "first").unwrap();
+    let first = set_aside_corrupt(dir.path()).unwrap();
+    assert!(!file.exists());
+    fs::write(&file, "second").unwrap();
+    let second = set_aside_corrupt(dir.path()).unwrap();
+
+    assert_ne!(first, second);
+    assert_eq!(fs::read_to_string(first).unwrap(), "first");
+    assert_eq!(fs::read_to_string(second).unwrap(), "second");
+}

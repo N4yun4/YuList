@@ -9,7 +9,7 @@ use serde::de::DeserializeOwned;
 use super::Settings;
 use crate::domain::{Period, Task};
 
-const FILE: &str = "yulist.redb";
+pub(super) const FILE: &str = "yulist.redb";
 /// The database is built under this name and renamed once it is complete.
 const DRAFT: &str = "yulist.redb.new";
 const CACHE_BYTES: usize = 4 * 1024 * 1024;
