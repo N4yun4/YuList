@@ -1,0 +1,42 @@
+msgid ""
+msgstr ""
+"Language: ko\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+msgid "Day"
+msgstr "일"
+
+msgid "Week"
+msgstr "주"
+
+msgid "Month"
+msgstr "월"
+
+msgid "Summary"
+msgstr "요약"
+
+msgid "Settings"
+msgstr "설정"
+
+msgid "Add task"
+msgstr "할 일 추가"
+
+msgid "from {} goals"
+msgstr "{} 목표에서"
+
+msgid "{0} of {1} done"
+msgstr "{1}개 중 {0}개 완료"
+
+msgid "{0}: {1} of {2} done"
+msgstr "{0}: {2}개 중 {1}개 완료"
+
+msgid "Week goals"
+msgstr "주간 목표"
+
+msgid "Most productive"
+msgstr "가장 생산적인 날"
+
+msgid "{n} task"
+msgid_plural "{n} tasks"
+msgstr[0] "{n}개"

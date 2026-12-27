@@ -1,0 +1,6 @@
+# Hanya untuk toolchain GNU. Toolchain MSVC (dipakai di GitHub Actions) mengabaikan bagian ini.
+# Linker GNU bawaan memotong tabel impor bila dua crate memakai DLL yang sama
+# lewat import library dari tools/dlltool-shim. LLD tidak punya masalah itu.
+[target.x86_64-pc-windows-gnu]
+linker = "rust-lld"
+rustflags = ["-Clinker-flavor=ld.lld", "-Clink-self-contained=yes"]

@@ -1,0 +1,42 @@
+msgid ""
+msgstr ""
+"Language: id\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+msgid "Day"
+msgstr "Hari"
+
+msgid "Week"
+msgstr "Minggu"
+
+msgid "Month"
+msgstr "Bulan"
+
+msgid "Summary"
+msgstr "Ringkasan"
+
+msgid "Settings"
+msgstr "Setelan"
+
+msgid "Add task"
+msgstr "Tambah tugas"
+
+msgid "from {} goals"
+msgstr "dari target {}"
+
+msgid "{0} of {1} done"
+msgstr "{0} dari {1} selesai"
+
+msgid "{0}: {1} of {2} done"
+msgstr "{0}: {1} dari {2} selesai"
+
+msgid "Week goals"
+msgstr "Target minggu"
+
+msgid "Most productive"
+msgstr "Paling produktif"
+
+msgid "{n} task"
+msgid_plural "{n} tasks"
+msgstr[0] "{n} tugas"

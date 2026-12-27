@@ -1,0 +1,43 @@
+msgid ""
+msgstr ""
+"Language: de\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Day"
+msgstr "Tag"
+
+msgid "Week"
+msgstr "Woche"
+
+msgid "Month"
+msgstr "Monat"
+
+msgid "Summary"
+msgstr "Zusammenfassung"
+
+msgid "Settings"
+msgstr "Einstellungen"
+
+msgid "Add task"
+msgstr "Aufgabe hinzufügen"
+
+msgid "from {} goals"
+msgstr "aus Zielen für {}"
+
+msgid "{0} of {1} done"
+msgstr "{0} von {1} erledigt"
+
+msgid "{0}: {1} of {2} done"
+msgstr "{0}: {1} von {2} erledigt"
+
+msgid "Week goals"
+msgstr "Wochenziele"
+
+msgid "Most productive"
+msgstr "Produktivster Tag"
+
+msgid "{n} task"
+msgid_plural "{n} tasks"
+msgstr[0] "{n} Aufgabe"
+msgstr[1] "{n} Aufgaben"

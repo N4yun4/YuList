@@ -1,0 +1,44 @@
+msgid ""
+msgstr ""
+"Language: ru\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
+
+msgid "Day"
+msgstr "День"
+
+msgid "Week"
+msgstr "Неделя"
+
+msgid "Month"
+msgstr "Месяц"
+
+msgid "Summary"
+msgstr "Итоги"
+
+msgid "Settings"
+msgstr "Настройки"
+
+msgid "Add task"
+msgstr "Добавить задачу"
+
+msgid "from {} goals"
+msgstr "из целей: {}"
+
+msgid "{0} of {1} done"
+msgstr "Выполнено {0} из {1}"
+
+msgid "{0}: {1} of {2} done"
+msgstr "{0}: выполнено {1} из {2}"
+
+msgid "Week goals"
+msgstr "Цели недели"
+
+msgid "Most productive"
+msgstr "Самый продуктивный день"
+
+msgid "{n} task"
+msgid_plural "{n} tasks"
+msgstr[0] "{n} задача"
+msgstr[1] "{n} задачи"
+msgstr[2] "{n} задач"

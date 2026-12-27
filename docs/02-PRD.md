@@ -1,0 +1,369 @@
+# PRD: YuList, To-Do Harian hingga Bulanan
+
+| | |
+|---|---|
+| Status | **Disetujui 27 Desember 2026**, diperbarui dengan F11 sampai F13 |
+| Tanggal | 27 Desember 2026 |
+| Platform | Windows 11 (64-bit) |
+| Repo | https://github.com/N4yun4/YuList |
+| Dasar | [Riset dan analisa](01-riset-dan-analisa.md) |
+
+Nama aplikasi mengikuti nama repo. Bagian bertanda **[usulan]** adalah rincian yang diisi saat menulis PRD, bukan permintaan langsung.
+
+## 1. Latar dan tujuan
+
+Kamu meminta aplikasi to-do desktop berbasis Rust yang ringan, modern, dan minimalis, untuk mengatur tugas dari harian sampai bulanan.
+
+**Masalah yang diselesaikan [usulan]:** rencana bulanan dan daftar harian biasanya terpisah. Target bulan ini terlupakan karena tidak pernah turun menjadi tugas hari ini.
+
+**Tujuan:**
+
+1. Melihat dan mengatur tugas per hari, minggu, dan bulan di satu aplikasi.
+2. Menurunkan target bulan ke minggu, lalu ke hari, dengan satu gerakan.
+3. Terbuka seketika dan hampir tidak terasa di memori.
+4. Menunjukkan ringkasan hari, minggu, dan bulan dalam sekali lihat.
+5. Bisa dipakai siapa pun yang mengunduhnya dari GitHub, dalam bahasa mereka.
+
+**Aplikasi ini gagal jika:** terasa berat, butuh lebih dari beberapa detik untuk mencatat satu tugas, atau membuat pengguna merasa dihukum oleh tugas yang terlewat.
+
+## 2. Pengguna [usulan]
+
+Satu orang di satu laptop Windows, misalnya mahasiswa dengan kuliah, tugas, dan proyek pribadi. Tanpa akun dan tanpa internet.
+
+Pengguna kedua adalah orang dari negara mana pun yang mengunduh exe dari GitHub. Mereka tidak punya Rust, dan mungkin tidak bisa berbahasa Indonesia atau Inggris.
+
+## 3. Konsep inti
+
+Setiap tugas menempel ke satu **periode**:
+
+| Periode | Contoh | Muncul di |
+|---|---|---|
+| Hari | "Kumpulkan laporan", 28 Desember | Hari, Minggu, Bulan |
+| Minggu | "Baca 2 jurnal", minggu ini | Panel samping Minggu |
+| Bulan | "Selesaikan bab 3", Januari | Panel samping Bulan |
+
+Tugas bulan bisa **diturunkan** ke minggu atau hari dengan drag atau menu. Tugas itu berpindah, bukan disalin, sehingga tidak ada data ganda. Tugas juga bisa dinaikkan kembali lewat menu. Asal periodenya tetap tersimpan dan tampil sebagai keterangan kecil, misalnya "dari target Januari".
+
+## 4. Fitur
+
+### Wajib ada di versi 1.0
+
+**F1. Kelola tugas**
+- Tambah, ubah, tandai selesai, hapus, dan urutkan dengan drag.
+- Isi tugas: judul (wajib, maksimal 200 karakter), catatan (opsional), tanda penting, periode.
+- Tugas selesai tetap di tempatnya dengan teks redup dan bisa dibatalkan.
+- Hapus menampilkan "Tugas dihapus · Urungkan" selama 6 detik.
+- Urungkan berlaku untuk satu aksi terakhir, termasuk "Pindahkan semua" yang dihitung sebagai satu aksi.
+
+**F2. Tampilan Hari**
+- Daftar tugas satu tanggal, dengan jumlah selesai, misalnya "3 dari 5".
+- Pindah hari dengan panah. Tombol "Hari ini" muncul saat melihat tanggal lain.
+
+**F3. Tampilan Minggu**
+- Tujuh kolom, dimulai dari hari pertama pekan (lihat F12), ditambah panel "Minggu ini" untuk tugas tanpa hari.
+- Drag tugas antar kolom untuk mengganti hari.
+
+**F4. Tampilan Bulan**
+- Kisi kalender, ditambah panel "Bulan ini" untuk target bulanan.
+- Setiap sel menampilkan maksimal 3 tugas, lalu "+n lagi". Klik tanggal membuka tampilan Hari.
+- Drag target ke tanggal untuk menurunkannya.
+- Urutan di dalam sel: tugas penting, tugas biasa, lalu tugas berulang.
+
+**F5. Tugas berulang**
+- Pola: setiap hari, hari tertentu dalam seminggu, atau tanggal tertentu setiap bulan. Tanggal akhir opsional.
+- Tanggal 29 sampai 31 jatuh ke hari terakhir pada bulan yang lebih pendek.
+- Mengubah atau menghapus menawarkan "Hanya ini" atau "Ini dan seterusnya".
+- Kejadian yang terlewat tidak menumpuk ke hari berikutnya.
+- Satu kejadian boleh dipindah ke hari lain, tetapi tidak ke minggu atau bulan.
+
+**F6. Tugas belum selesai**
+- Tugas biasa yang periodenya sudah lewat tampil di bagian "Belum selesai" pada tampilan yang sesuai: Hari, panel Minggu, atau panel Bulan.
+- Bagian ini hanya tampil pada periode yang sedang berjalan.
+- Aksi per tugas: ke periode ini, ke periode berikutnya, pilih tanggal, atau hapus. Ada satu tombol "Pindahkan semua ke sini".
+- Aplikasi tidak pernah mengubah tanggal sendiri. Warna yang dipakai kuning redup, bukan merah.
+
+**F7. Penyimpanan**
+- Setiap perubahan langsung tersimpan. Tidak ada tombol "Simpan".
+- Cadangan otomatis sekali sehari, disimpan 7 terakhir.
+- Ekspor dan impor JSON. Impor mengganti semua data setelah konfirmasi dan membuat cadangan dulu.
+
+**F8. Tampilan aplikasi**
+- Tema terang, gelap, atau ikut sistem.
+- Posisi dan ukuran jendela diingat. Hanya satu jendela yang bisa berjalan.
+- Layar "Tentang" memuat versi dan widget `AboutSlint` (syarat lisensi).
+
+**F11. Ringkasan harian, mingguan, dan bulanan**
+- Menu keempat di sidebar, dengan pilihan Hari / Minggu / Bulan dan panah periode.
+- **Hari:** jumlah selesai dari total, bilah kemajuan, daftar selesai, dan daftar yang masih terbuka.
+- **Minggu:** jumlah selesai dari total, satu batang per hari, target minggu, dan hari paling produktif.
+- **Bulan:** jumlah selesai dari total, kisi kalender dengan warna makin pekat sesuai jumlah selesai, target bulan, dan perbandingan dengan bulan lalu.
+- **Cara menghitung:** tugas dihitung pada periode tempat ia menempel, bukan pada waktu dicentang. Kejadian berulang ikut dihitung, tugas terhapus tidak. Angkanya selalu sama dengan "3 dari 5" di tampilan Hari.
+- Target minggu dan target bulan dihitung terpisah dari tugas harian.
+- Tidak ada streak, skor, atau kalimat yang menyalahkan. Periode kosong menampilkan "Belum ada tugas di periode ini".
+- Klik batang atau tanggal membuka tampilan Hari tersebut.
+
+**F12. Banyak bahasa**
+- Bahasa di 1.0: Indonesia, Inggris, Spanyol, Portugis (Brasil), Prancis, Jerman, Rusia, Jepang, Korea, dan Mandarin (sederhana).
+- Saat pertama dibuka mengikuti bahasa Windows. Jika tidak tersedia, memakai Inggris. Bisa diganti di Setelan tanpa membuka ulang aplikasi.
+- Nama hari, nama bulan, dan format tanggal mengikuti bahasa yang dipilih.
+- Hari pertama pekan mengikuti wilayah Windows dan bisa diubah ke Senin, Minggu, atau Sabtu.
+- Teks tidak boleh terpotong pada bahasa yang kalimatnya panjang, seperti Jerman dan Rusia.
+- Terjemahan disimpan sebagai berkas `.po`, sehingga orang lain bisa memperbaiki atau menambah bahasa lewat pull request.
+- Selain Indonesia dan Inggris, terjemahan awal dibuat oleh AI dan ditandai "perlu ditinjau penutur asli" di README.
+- Arab, Ibrani, dan bahasa kanan-ke-kiri lain ditunda karena seluruh tata letak harus dicerminkan.
+
+**F13. Distribusi lewat GitHub**
+- Setiap versi dirilis di GitHub Releases sebagai satu exe portabel, dengan checksum SHA-256 dan catatan perubahan.
+- Nomor versi mengikuti SemVer dan ditandai dengan tag, misalnya `v0.1.0`.
+- README berbahasa Inggris dan Indonesia, dengan tangkapan layar dan cara memasang.
+- Aplikasi tidak memeriksa pembaruan sendiri, sesuai janji tanpa koneksi jaringan. Layar "Tentang" menyediakan tautan ke halaman rilis.
+
+### Sebaiknya ada, dikerjakan setelah fitur wajib
+
+**F9. Tambah cepat dengan bahasa sehari-hari.** Tersedia untuk bahasa Indonesia dan Inggris di 1.0. Bahasa lain memakai pemilih tanggal. Mengetik "bayar kos tiap tanggal 5" mengenali jadwalnya. Hasilnya tampil sebagai chip sebelum disimpan dan bisa dilepas.
+- Dikenali: hari ini, besok, lusa, nama hari, "tgl 15", "15 jan", minggu ini/depan, bulan ini/depan, "tiap hari", "tiap senin", "tiap tgl 5".
+- Kata "minggu" sendirian berarti hari Minggu. "Minggu ini" dan "minggu depan" berarti pekan.
+
+**F10. Pencarian** judul dan catatan dengan `Ctrl+F`.
+
+### Tidak termasuk versi 1.0
+
+Sinkronisasi cloud, akun, kolaborasi, aplikasi ponsel, integrasi kalender, lampiran, AI, pelacakan waktu, macOS, dan Linux.
+
+Kandidat versi 1.1: pengingat notifikasi, ikon tray, kategori berwarna, dan subtugas.
+
+## 5. Rancangan antarmuka
+
+**Prinsip:** satu fokus per layar, teks sebagai elemen utama, dan kontrol sekunder muncul saat hover atau fokus keyboard.
+
+### Hari
+
+```
+┌───────────────────────────────────────────────────────────┐
+│ YuList                                           ─  □  ✕  │
+├──────────┬────────────────────────────────────────────────┤
+│          │  Senin, 28 Desember               ‹  ›         │
+│ ▌Hari    │  1 dari 4 selesai                              │
+│  Minggu  │                                                │
+│  Bulan   │  Belum selesai · 2          Pindahkan semua    │
+│ Ringkasan│                                                │
+│          │  ○  Balas email dosen       Sabtu     →  ⋯     │
+│          │  ○  Cuci sepatu             Minggu    →  ⋯     │
+│          │                                                │
+│          │  ●  Olahraga pagi           ↻                  │
+│          │  ○  Kumpulkan laporan       !                  │
+│          │  ○  Draf bab 3              dari target Des    │
+│          │  ○  Beli galon                                 │
+│          │                                                │
+│ Setelan  │  +  Tambah tugas                               │
+└──────────┴────────────────────────────────────────────────┘
+```
+
+### Bulan
+
+```
+┌──────────┬──────────────────────────────────┬─────────────┐
+│          │  Januari 2027            ‹  ›    │ Bulan ini   │
+│  Hari    │  Sen Sel Rab Kam Jum Sab Min     │ 1 dari 3    │
+│  Minggu  │                   1   2   3      │             │
+│ ▌Bulan   │   4   5   6   7   8   9  10      │ ○ Bab 3     │
+│ Ringkasan│  11  12  13  14  15  16  17      │ ○ Servis    │
+│          │  18  19  20  21  22  23  24      │   motor     │
+│ Setelan  │  25  26  27  28  29  30  31      │ ● Bayar UKT │
+└──────────┴──────────────────────────────────┴─────────────┘
+```
+
+### Ringkasan (Minggu)
+
+```
+┌──────────┬────────────────────────────────────────────────┐
+│          │  Ringkasan      Hari  [Minggu]  Bulan    ‹  ›  │
+│  Hari    │  28 Des 2026 sampai 3 Jan 2027                 │
+│  Minggu  │                                                │
+│  Bulan   │  18 dari 24 selesai                            │
+│▌Ringkasan│  ████████████████████░░░░░░░                   │
+│          │                                                │
+│          │   4    5    2    3    3    1    0              │
+│          │   █    █         █    █                        │
+│          │   █    █    █    █    █                        │
+│          │   █    █    █    █    █    █                   │
+│          │  Sen  Sel  Rab  Kam  Jum  Sab  Min             │
+│          │                                                │
+│          │  Target minggu       Paling produktif          │
+│ Setelan  │  2 dari 3            Selasa, 5 tugas           │
+└──────────┴────────────────────────────────────────────────┘
+```
+
+Setiap batang punya bagian terisi (selesai) dan garis samar (total). Warna tidak pernah menjadi satu-satunya penanda: angka selalu tertulis, termasuk di sel kalender ringkasan bulan.
+
+Pada tampilan Bulan, judul tugas tampil di dalam sel jika lebarnya cukup. Pada jendela sempit, sel menampilkan titik.
+
+### Gaya visual
+
+| Token | Terang | Gelap |
+|---|---|---|
+| Latar | `#FFFFFF` | `#15171A` |
+| Permukaan | `#F5F6F7` | `#1D2024` |
+| Garis | `#E4E6E9` | `#2C3036` |
+| Teks utama | `#1A1D21` | `#E8EAED` |
+| Teks sekunder | `#5F6670` | `#9AA1AB` |
+| Aksen | `#2F6F5E` | `#6FBFA8` |
+| Belum selesai | `#8A5A00` | `#D9A441` |
+
+- **Huruf:** Segoe UI. Jepang, Korea, dan Mandarin memakai huruf bawaan Windows masing-masing. Judul 22 px, isi 14 px, keterangan 12 px.
+- **Jarak:** kelipatan 4 px. Tinggi baris tugas 40 px. Sudut 6 px.
+- **Animasi:** 120 sampai 160 ms, hanya warna, posisi, dan tinggi. Mengikuti setelan "kurangi gerakan" Windows.
+- **Jendela:** bingkai asli Windows. Ukuran awal 960 × 640, minimum 720 × 480.
+- **Ikon:** vektor `Path`, satu ketebalan garis.
+
+### Pintasan keyboard
+
+| Tombol | Aksi |
+|---|---|
+| `Ctrl+N` | Tambah tugas |
+| `Ctrl+1` / `2` / `3` / `4` | Hari / Minggu / Bulan / Ringkasan |
+| `Ctrl+T` | Kembali ke hari ini |
+| `Alt+←` / `→` | Periode sebelumnya / berikutnya |
+| `↑` / `↓` | Pilih tugas |
+| `Spasi` | Tandai selesai |
+| `Enter` | Buka detail tugas |
+| `Delete` | Hapus |
+| `Ctrl+Z` | Urungkan aksi terakhir |
+
+Setiap aksi drag punya padanan di menu `⋯`, sehingga seluruh aplikasi bisa dipakai tanpa mouse.
+
+## 6. Kebutuhan non-fungsional
+
+| Ukuran | Target | Cara mengukur |
+|---|---|---|
+| Memori saat diam | ≤ 40 MB private working set | 60 detik setelah dibuka, 1.000 tugas, jendela 960 × 640 |
+| CPU saat diam | < 0,5% satu core | Rata-rata 60 detik |
+| Waktu buka | ≤ 500 ms sampai daftar tampil | Median 10 kali, build release |
+| Ukuran exe | ≤ 20 MB | Build release dengan LTO |
+| Pindah tampilan, termasuk Ringkasan | ≤ 50 ms | 10.000 tugas tersimpan |
+| Kelengkapan bahasa | 100% teks punya terjemahan di 10 bahasa | Uji otomatis atas berkas `.po` |
+| Keamanan data | Tidak ada tugas tersimpan yang hilang | Proses dimatikan paksa saat menulis, 50 kali |
+| Kontras teks | ≥ 4,5 : 1 | Kedua tema |
+| Privasi | Tidak ada koneksi jaringan | Periksa koneksi proses |
+
+Target memori berada di atas angka pembanding 28,9 MiB dari aplikasi Slint yang lebih kompleks, jadi masuk akal tetapi belum terbukti.
+
+## 7. Pendekatan teknis
+
+### Pilihan yang dipertimbangkan
+
+| Pendekatan | Untung | Rugi |
+|---|---|---|
+| **A. Slint + redb (rekomendasi)** | Bukti memori terbaik, tanpa compiler C | Tanpa efek blur, rotasi, dan skala |
+| B. Tauri + HTML/CSS | Tampilan paling bebas | Membawa mesin browser, perlu MSVC Build Tools |
+| C. egui | Ringan, cepat dibuat | Sulit dipoles menjadi UI minimalis yang halus |
+
+### Susunan
+
+| Bagian | Pilihan |
+|---|---|
+| UI | Slint 1.19.1, fitur `backend-winit` dan `renderer-software` saja |
+| Data | redb 5.0.1, cache dibatasi 4 MB |
+| Tanggal | jiff |
+| Format isi dan ekspor | serde + JSON |
+| Terjemahan | `@tr` Slint, ditanam ke exe saat build |
+| Nama hari dan bulan | API bahasa Windows, tanpa data tambahan |
+| Lokasi data | `%APPDATA%\YuList\` |
+| Build rilis | GitHub Actions, dipicu oleh tag versi |
+
+Versi dikunci lewat `Cargo.lock`, karena renderer bawaan Slint pernah berubah antarversi.
+
+### Struktur kode
+
+```
+src/
+  domain/    aturan tugas, periode, pengulangan, ringkasan (tanpa UI dan tanpa disk)
+  store/     baca dan tulis redb, cadangan, ekspor dan impor
+  app/       menghubungkan domain, store, dan UI
+  main.rs
+ui/          berkas .slint: tema, komponen, empat tampilan
+lang/        terjemahan .po, satu folder per bahasa
+tests/
+```
+
+`domain` tidak bergantung pada bagian lain, sehingga aturan tanggal bisa diuji tanpa membuka jendela.
+
+### Model data
+
+```
+Tugas
+  id, judul, catatan, penting, selesai_pada (opsional)
+  periode: Hari(tanggal) | Minggu(tanggal Senin) | Bulan(tahun, bulan)
+  asal: periode semula (opsional)
+  urutan, dibuat_pada
+
+Pengulangan
+  id, judul, catatan, penting
+  pola: Harian | Mingguan(hari-hari) | Bulanan(tanggal)
+  mulai, sampai (opsional)
+
+Kejadian               kunci: (id pengulangan, tanggal asli)
+  selesai_pada, urutan, tanggal pindahan, dihapus,
+  pengganti untuk judul, catatan, dan penting
+```
+
+- Kunci minggu selalu tanggal Senin yang ada di dalam pekan itu. Setiap rentang 7 hari memuat tepat satu Senin, jadi data tetap benar walau pengguna mengganti hari pertama pekan.
+- Ringkasan dihitung dari tugas saat dibuka dan tidak disimpan, sehingga tidak bisa berbeda dari datanya.
+- Kejadian berulang dihitung saat ditampilkan. Yang disimpan hanya kejadian yang disentuh pengguna, sehingga data tetap kecil.
+- "Ini dan seterusnya" mengakhiri pengulangan lama sehari sebelumnya dan membuat yang baru.
+- Indeks periode dipakai agar tampilan hanya membaca rentang yang terlihat.
+- Berkas menyimpan nomor versi skema untuk migrasi.
+
+### Penanganan masalah
+
+| Kejadian | Perilaku |
+|---|---|
+| Berkas data rusak | Berkas asli tidak dihapus. Tawarkan pulihkan dari cadangan atau mulai kosong |
+| Gagal menulis | Tampilkan pesan, kembalikan tampilan ke keadaan yang tersimpan |
+| Tanggal berganti saat aplikasi terbuka | "Hari ini" diperbarui otomatis, juga setelah laptop bangun dari tidur |
+| Berkas impor tidak valid | Ditolak seluruhnya, data lama tidak berubah |
+
+## 8. Tahapan
+
+| Tahap | Isi | Selesai jika |
+|---|---|---|
+| **M0. Pembuktian** | Jendela berisi 1.000 baris, animasi, data redb, huruf Latin, Sirilik, Jepang, Korea, dan Mandarin | Build berhasil; memori, waktu buka, dan ukuran sesuai target; teks tajam menurutmu |
+| **M1. Inti**, v0.1.0 | F1, F2, F7, fondasi bahasa (Indonesia dan Inggris), build otomatis di GitHub | Bisa dipakai harian; uji mati paksa lulus |
+| **M2. Minggu dan Bulan**, v0.2.0 | F3, F4, menurunkan target | Drag dan padanan keyboard berfungsi |
+| **M3. Berulang dan terlewat**, v0.3.0 | F5, F6 | Uji aturan tanggal lulus, termasuk Februari dan pergantian tahun |
+| **M4. Ringkasan**, v0.4.0 | F11 | Angka ringkasan sama dengan tampilan Hari pada data uji |
+| **M5. Bahasa dan pemolesan**, v0.5.0 | F8, F9, F10, F12 lengkap, aksesibilitas | 10 bahasa lengkap tanpa teks terpotong; semua target bagian 6 terukur |
+| **M6. Rilis**, v1.0.0 | F13 | Exe dari GitHub Releases berjalan di Windows 11 tanpa Rust terpasang |
+
+**Jika M0 gagal:** saya berhenti dan melapor dengan hasil ukurnya, lalu kita memilih ulang pendekatan sebelum membangun fitur.
+
+## 9. Risiko
+
+| Risiko | Dampak | Penanganan |
+|---|---|---|
+| Teks software renderer kurang tajam | Tampilan terasa murah | Dinilai olehmu di M0; cadangan: FemtoVG dengan memori lebih besar |
+| Ikon exe butuh `windres` atau `rc` | Exe tanpa ikon | Ikon ditanam saat build rilis di GitHub Actions, yang sudah punya alatnya. Build lokal boleh tanpa ikon exe |
+| Terjemahan AI kurang alami | Kesan buruk bagi penutur asli | Ditandai di README, mudah diperbaiki lewat `.po` |
+| Repo masih privat | Orang lain tidak bisa mengunduh | Kamu mengubahnya ke publik sebelum rilis pertama |
+| Repo publik tanpa lisensi | Orang lain tidak punya izin jelas untuk memakai atau mengubah kode | Pilih lisensi sebelum publik; rekomendasi MIT |
+| Drag and drop Slint masih baru (sejak 1.17) | Pengalaman kurang mulus | Menu `⋯` selalu tersedia |
+| Exe tanpa tanda tangan digital | Peringatan SmartScreen di laptop lain | Dijelaskan di README |
+| Fitur melebar | Aplikasi tidak lagi ringan | Daftar "Tidak termasuk" menjadi batas |
+
+## 10. Ukuran keberhasilan
+
+- Semua target di bagian 6 tercapai dan terukur.
+- Menambah tugas untuk hari ini selesai dalam 5 detik dari menekan `Ctrl+N`.
+- Kamu masih memakainya setiap hari setelah dua minggu.
+
+## 11. Catatan keputusan
+
+| Keputusan | Status |
+|---|---|
+| Tampilan hari, minggu, bulan, plus target yang bisa diturunkan | Disetujui |
+| Slint + redb | Disetujui; lolos semua target angka di [M0](03-hasil-m0.md) |
+| Pengingat notifikasi ditunda ke 1.1 | Disetujui |
+| Banyak bahasa, ringkasan, repo YuList | Diminta 27 Desember 2026 |
+| Daftar 10 bahasa di F12 | [usulan] |
+| Lisensi kode sumber | **Belum dipilih** |
+| Kapan repo dijadikan publik | **Belum dipilih** |

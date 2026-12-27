@@ -1,0 +1,42 @@
+msgid ""
+msgstr ""
+"Language: zh\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+msgid "Day"
+msgstr "日"
+
+msgid "Week"
+msgstr "周"
+
+msgid "Month"
+msgstr "月"
+
+msgid "Summary"
+msgstr "总结"
+
+msgid "Settings"
+msgstr "设置"
+
+msgid "Add task"
+msgstr "添加任务"
+
+msgid "from {} goals"
+msgstr "来自{}目标"
+
+msgid "{0} of {1} done"
+msgstr "已完成 {0}/{1}"
+
+msgid "{0}: {1} of {2} done"
+msgstr "{0}：已完成 {1}/{2}"
+
+msgid "Week goals"
+msgstr "本周目标"
+
+msgid "Most productive"
+msgstr "最高效的一天"
+
+msgid "{n} task"
+msgid_plural "{n} tasks"
+msgstr[0] "{n} 项任务"

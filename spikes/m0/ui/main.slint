@@ -1,0 +1,263 @@
+import { ListView, Palette } from "std-widgets.slint";
+
+export struct TaskRow { id: int, title: string, note: string, done: bool, important: bool, font: string }
+export struct DayBar { label: string, done: int, total: int }
+
+export global Theme {
+    in property <bool> dark;
+    out property <color> bg: dark ? #15171A : #FFFFFF;
+    out property <color> surface: dark ? #1D2024 : #F5F6F7;
+    out property <color> line: dark ? #2C3036 : #E4E6E9;
+    out property <color> text: dark ? #E8EAED : #1A1D21;
+    out property <color> muted: dark ? #9AA1AB : #5F6670;
+    out property <color> accent: dark ? #6FBFA8 : #2F6F5E;
+    out property <color> on-accent: dark ? #15171A : #FFFFFF;
+}
+
+component NavItem inherits Rectangle {
+    in property <string> label;
+    in property <bool> active;
+    callback clicked <=> touch.clicked;
+    height: 36px;
+    border-radius: 6px;
+    background: active ? Theme.line : touch.has-hover ? Theme.line.with-alpha(0.5) : transparent;
+    animate background { duration: 140ms; }
+    accessible-role: tab;
+    accessible-label: label;
+    Rectangle {
+        x: 0; width: 3px; border-radius: 1.5px;
+        height: root.active ? 16px : 0px;
+        background: Theme.accent;
+        animate height { duration: 160ms; easing: ease-out; }
+    }
+    Text {
+        x: 14px; width: parent.width - 20px;
+        text: root.label;
+        color: root.active ? Theme.text : Theme.muted;
+        font-weight: root.active ? 600 : 400;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+    touch := TouchArea { mouse-cursor: pointer; }
+}
+
+component Check inherits Rectangle {
+    in property <bool> done;
+    width: 18px; height: 18px;
+    border-radius: 9px;
+    border-width: 1.5px;
+    border-color: done ? Theme.accent : Theme.muted;
+    background: done ? Theme.accent : transparent;
+    animate background, border-color { duration: 140ms; }
+    if done: Path {
+        width: 8px; height: 6px;
+        stroke: Theme.on-accent;
+        stroke-width: 1.6px;
+        stroke-line-cap: round;
+        stroke-line-join: round;
+        commands: "M 0 3 L 3 6 L 8 0";
+    }
+}
+
+component TaskLine inherits Rectangle {
+    in property <TaskRow> item;
+    callback toggle();
+    height: 40px;
+    border-radius: 6px;
+    background: touch.has-hover ? Theme.surface : transparent;
+    animate background { duration: 120ms; }
+    accessible-role: checkbox;
+    accessible-label: root.item.title;
+    accessible-checked: root.item.done;
+    touch := TouchArea { clicked => { root.toggle(); } }
+    HorizontalLayout {
+        padding-left: 8px; padding-right: 12px; spacing: 12px;
+        VerticalLayout { alignment: center; Check { done: root.item.done; } }
+        Text {
+            horizontal-stretch: 1;
+            text: root.item.title;
+            font-family: root.item.font;
+            color: root.item.done ? Theme.muted : Theme.text;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        if root.item.important && !root.item.done: VerticalLayout {
+            alignment: center;
+            Rectangle { width: 6px; height: 6px; border-radius: 3px; background: Theme.accent; }
+        }
+        if root.item.note != "": Text {
+            text: @tr("from {} goals", root.item.note);
+            color: Theme.muted; font-size: 12px;
+            vertical-alignment: center;
+        }
+    }
+}
+
+component Segment inherits Rectangle {
+    in property <string> label;
+    in property <bool> active;
+    border-radius: 5px;
+    background: active ? Theme.bg : transparent;
+    HorizontalLayout {
+        padding-left: 14px; padding-right: 14px;
+        Text {
+            text: root.label;
+            color: root.active ? Theme.text : Theme.muted;
+            font-weight: root.active ? 600 : 400;
+            font-size: 13px;
+            vertical-alignment: center;
+        }
+    }
+}
+
+component Bar inherits Rectangle {
+    in property <DayBar> d;
+    in property <int> max;
+    in property <length> plot: 150px;
+    in property <bool> shown;
+    horizontal-stretch: 1;
+    accessible-role: image;
+    accessible-label: @tr("{0}: {1} of {2} done", d.label, d.done, d.total);
+    // Kolom samar = total, kolom terisi = selesai. Sumbu dasar sama.
+    Rectangle {
+        width: 24px; x: (parent.width - self.width) / 2;
+        y: 24px + root.plot - self.height;
+        height: root.plot * root.d.total / root.max;
+        background: Theme.line;
+        border-top-left-radius: 4px; border-top-right-radius: 4px;
+    }
+    Rectangle {
+        width: 24px; x: (parent.width - self.width) / 2;
+        y: 24px + root.plot - self.height;
+        height: root.shown ? root.plot * root.d.done / root.max : 0px;
+        background: Theme.accent;
+        border-top-left-radius: 4px; border-top-right-radius: 4px;
+        animate height { duration: 160ms; easing: ease-out; }
+    }
+    Text {
+        y: 24px + root.plot * (1 - root.d.total / root.max) - 20px;
+        width: 100%; horizontal-alignment: center;
+        text: hover.has-hover ? root.d.done + "/" + root.d.total : root.d.done;
+        color: Theme.text; font-size: 12px; font-weight: 600;
+    }
+    Text {
+        y: 24px + root.plot + 8px;
+        width: 100%; horizontal-alignment: center;
+        text: root.d.label;
+        color: Theme.muted; font-size: 12px;
+    }
+    hover := TouchArea { }
+}
+
+component Fact inherits VerticalLayout {
+    in property <string> label;
+    in property <string> value;
+    in property <string> detail;
+    horizontal-stretch: 1;
+    spacing: 4px;
+    Text { text: root.label; color: Theme.muted; font-size: 12px; }
+    Text { text: root.value; color: Theme.text; font-size: 16px; font-weight: 600; }
+    Text { text: root.detail; color: Theme.muted; font-size: 12px; }
+}
+
+export component MainWindow inherits Window {
+    in property <[TaskRow]> tasks;
+    in property <[DayBar]> bars;
+    in property <string> date-title;
+    in property <string> range-title;
+    in property <string> best-day;
+    in-out property <int> done-count;
+    in-out property <int> view: 0;
+    callback toggle(int);
+    callback first-row-shown();
+
+    title: "YuList";
+    preferred-width: 960px; preferred-height: 640px;
+    min-width: 720px; min-height: 480px;
+    background: Theme.bg;
+    in property <string> ui-font: "Segoe UI";
+    default-font-family: ui-font;
+    default-font-size: 14px;
+    init => { Palette.color-scheme = Theme.dark ? ColorScheme.dark : ColorScheme.light; }
+
+    HorizontalLayout {
+        Rectangle {
+            width: 184px;
+            background: Theme.surface;
+            VerticalLayout {
+                padding: 12px; padding-top: 20px; spacing: 4px;
+                NavItem { label: @tr("Day"); active: root.view == 0; clicked => { root.view = 0; } }
+                NavItem { label: @tr("Week"); active: root.view == 1; clicked => { root.view = 1; } }
+                NavItem { label: @tr("Month"); active: root.view == 2; clicked => { root.view = 2; } }
+                NavItem { label: @tr("Summary"); active: root.view == 3; clicked => { root.view = 3; } }
+                Rectangle { vertical-stretch: 1; }
+                NavItem { label: @tr("Settings"); }
+            }
+        }
+        if root.view != 3: VerticalLayout {
+            horizontal-stretch: 1;
+            padding: 32px; padding-top: 28px; padding-bottom: 16px;
+            Text { text: root.date-title; color: Theme.text; font-size: 22px; font-weight: 600; }
+            Rectangle { height: 4px; }
+            Text { text: @tr("{0} of {1} done", root.done-count, root.tasks.length); color: Theme.muted; font-size: 13px; }
+            Rectangle { height: 20px; }
+            ListView {
+                vertical-stretch: 1;
+                for row[i] in root.tasks: TaskLine {
+                    item: row;
+                    toggle => { root.toggle(i); }
+                    init => { if (i == 0) { root.first-row-shown(); } }
+                }
+            }
+            Rectangle { height: 8px; }
+            Rectangle {
+                height: 44px; border-radius: 6px;
+                border-width: 1px; border-color: Theme.line;
+                Text { x: 14px; text: "+   " + @tr("Add task"); color: Theme.muted; vertical-alignment: center; }
+            }
+        }
+        if root.view == 3: VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: start;
+            padding: 32px; padding-top: 28px;
+            property <bool> ready;
+            init => { ready = true; }
+            HorizontalLayout {
+                Text { horizontal-stretch: 1; text: @tr("Summary"); color: Theme.text; font-size: 22px; font-weight: 600; vertical-alignment: center; }
+                Rectangle {
+                    height: 32px; border-radius: 7px; background: Theme.surface;
+                    HorizontalLayout {
+                        padding: 3px;
+                        Segment { label: @tr("Day"); }
+                        Segment { label: @tr("Week"); active: true; }
+                        Segment { label: @tr("Month"); }
+                    }
+                }
+            }
+            Rectangle { height: 4px; }
+            Text { text: root.range-title; color: Theme.muted; font-size: 13px; }
+            Rectangle { height: 28px; }
+            Text { text: @tr("{0} of {1} done", 18, 24); color: Theme.text; font-size: 28px; font-weight: 600; }
+            Rectangle { height: 12px; }
+            track := Rectangle {
+                height: 6px; border-radius: 3px; background: Theme.line;
+                Rectangle {
+                    x: 0; height: 6px; border-radius: 3px; background: Theme.accent;
+                    width: ready ? track.width * 0.75 : 0px;
+                    animate width { duration: 160ms; easing: ease-out; }
+                }
+            }
+            Rectangle { height: 28px; }
+            Rectangle {
+                height: 206px;
+                HorizontalLayout { for b in root.bars: Bar { d: b; max: 5; shown: ready; } }
+                Rectangle { y: 174px; height: 1px; background: Theme.line; }
+            }
+            Rectangle { height: 24px; }
+            HorizontalLayout {
+                Fact { label: @tr("Week goals"); value: @tr("{0} of {1} done", 2, 3); }
+                Fact { label: @tr("Most productive"); value: root.best-day; detail: @tr("{n} task" | "{n} tasks" % 5); }
+            }
+        }
+    }
+}
