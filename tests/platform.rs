@@ -1,6 +1,7 @@
 mod approval;
 
 use std::path::Path;
+use std::time::{Duration, Instant};
 
 use yulist::platform::{autostart, instance, shell};
 
@@ -102,4 +103,74 @@ fn shell_refuses_anything_but_folders_and_https() {
         let error = shell::open(target).expect_err(target);
         assert_eq!(error.kind(), std::io::ErrorKind::InvalidInput, "{target}");
     }
+}
+
+const HUNG: &str = "YULIST_TEST_HUNG_WINDOW";
+
+/// Not a test of its own: `a_second_start_does_not_wait_for_a_window_that_hangs` runs it in
+/// another process, which shows a minimized window and never answers for it.
+#[test]
+fn hung_window() {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        CreateWindowExW, WS_MINIMIZE, WS_OVERLAPPEDWINDOW, WS_VISIBLE,
+    };
+    let Some(ready) = std::env::var_os(HUNG) else {
+        return;
+    };
+    let wide = |text: &str| -> Vec<u16> { text.encode_utf16().chain([0]).collect() };
+    let (class, title) = (wide("STATIC"), wide("YuList"));
+    let none = std::ptr::null_mut();
+    let style = WS_OVERLAPPEDWINDOW | WS_VISIBLE | WS_MINIMIZE;
+    // SAFETY: both strings are NUL-terminated, and "STATIC" is a class of Windows itself.
+    let window = unsafe {
+        CreateWindowExW(
+            0,
+            class.as_ptr(),
+            title.as_ptr(),
+            style,
+            0,
+            0,
+            200,
+            100,
+            none,
+            none,
+            none,
+            std::ptr::null(),
+        )
+    };
+    assert!(!window.is_null());
+    std::fs::write(ready, "").unwrap();
+    std::thread::sleep(Duration::from_secs(20));
+}
+
+#[test]
+fn a_second_start_does_not_wait_for_a_window_that_hangs() {
+    struct Stop(std::process::Child);
+    impl Drop for Stop {
+        fn drop(&mut self) {
+            let _ = self.0.kill();
+            let _ = self.0.wait();
+        }
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let ready = dir.path().join("ready");
+    let other = std::process::Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", "hung_window"])
+        .env(HUNG, &ready)
+        .stdout(std::process::Stdio::null())
+        .spawn()
+        .unwrap();
+    let _other = Stop(other);
+    let started = Instant::now();
+    while !ready.exists() {
+        assert!(started.elapsed() < Duration::from_secs(10), "no window");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+
+    let name = format!("YuList-test-hung-{}", std::process::id());
+    let _first = instance::acquire(&name);
+    let (done, answer) = std::sync::mpsc::channel();
+    std::thread::spawn(move || done.send(instance::acquire(&name).is_none()));
+    let refused = answer.recv_timeout(Duration::from_secs(3));
+    assert_eq!(refused, Ok(true), "the second start hangs too");
 }

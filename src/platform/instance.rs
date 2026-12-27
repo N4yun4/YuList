@@ -11,7 +11,7 @@ use windows_sys::Win32::System::Threading::{
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     EnumWindows, GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindowVisible, SW_RESTORE,
-    SetForegroundWindow, ShowWindow,
+    SetForegroundWindow, ShowWindowAsync,
 };
 use windows_sys::core::BOOL;
 
@@ -74,7 +74,8 @@ fn focus_existing_window() {
     // SAFETY: these calls accept any window handle and fail harmlessly if it is gone.
     unsafe {
         if IsIconic(search.found) != 0 {
-            ShowWindow(search.found, SW_RESTORE);
+            // `ShowWindow` would wait for the other process, forever if that one hangs.
+            ShowWindowAsync(search.found, SW_RESTORE);
         }
         SetForegroundWindow(search.found);
     }

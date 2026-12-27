@@ -27,13 +27,36 @@ pub enum TitleError {
     TooLong,
 }
 
+/// The title as it is stored: one line, single spaces, no control characters. A clean title comes
+/// back as it is, which the import relies on.
 pub fn clean_title(raw: &str) -> Result<String, TitleError> {
-    let title = raw.split_whitespace().collect::<Vec<_>>().join(" ");
+    // Line breaks and tabs are control characters too, but they separate words.
+    let words = raw
+        .split_whitespace()
+        .map(|word| word.replace(char::is_control, ""))
+        .filter(|word| !word.is_empty());
+    let title = words.collect::<Vec<_>>().join(" ");
+    if title.chars().all(is_invisible) {
+        return Err(TitleError::Empty);
+    }
     match title.chars().count() {
-        0 => Err(TitleError::Empty),
         n if n > TITLE_MAX_CHARS => Err(TitleError::TooLong),
         _ => Ok(title),
     }
+}
+
+/// Spaces and the characters that Unicode lets a font leave out (Default_Ignorable_Code_Point),
+/// along with two that are drawn as nothing. Within a title they stay: emoji and Persian need some.
+fn is_invisible(c: char) -> bool {
+    c.is_whitespace()
+        || matches!(c,
+            '\u{AD}' | '\u{34F}' | '\u{61C}' | '\u{115F}'..='\u{1160}' | '\u{17B4}'..='\u{17B5}'
+            | '\u{180B}'..='\u{180F}' | '\u{200B}'..='\u{200F}' | '\u{202A}'..='\u{202E}'
+            | '\u{2060}'..='\u{206F}' | '\u{3164}' | '\u{FE00}'..='\u{FE0F}' | '\u{FEFF}'
+            | '\u{FFA0}' | '\u{FFF0}'..='\u{FFF8}' | '\u{1BCA0}'..='\u{1BCA3}'
+            | '\u{1D173}'..='\u{1D17A}' | '\u{E0000}'..='\u{E0FFF}'
+            // The empty Braille pattern and the marks around ruby text.
+            | '\u{2800}' | '\u{FFF9}'..='\u{FFFB}')
 }
 
 /// Order value for a task placed between two neighbours; `None` means renumber first.
@@ -65,6 +88,55 @@ mod tests {
     fn title_is_limited_to_200_characters_not_bytes() {
         assert_eq!(clean_title(&"🧹".repeat(200)).unwrap().chars().count(), 200);
         assert_eq!(clean_title(&"🧹".repeat(201)), Err(TitleError::TooLong));
+    }
+
+    #[test]
+    fn title_control_characters_are_removed() {
+        assert_eq!(clean_title("be\u{0}li\u{7}\u{9f}"), Ok("beli".into()));
+        assert_eq!(clean_title("a \u{1} b"), Ok("a b".into()));
+        // What separates words still does.
+        assert_eq!(
+            clean_title("a\r\nb\tc\u{b}d\u{85}e"),
+            Ok("a b c d e".into())
+        );
+        let long = format!("{}\u{1}", "a".repeat(200));
+        assert_eq!(clean_title(&long), Ok("a".repeat(200)));
+    }
+
+    #[test]
+    fn title_needs_something_visible() {
+        for invisible in [
+            "\u{1}\u{7}",
+            "\u{200B}",
+            "\u{200B} \u{FEFF}",
+            "\u{200D}\u{200C}",
+            "\u{202E}\u{2066}\u{2069}",
+            "\u{AD}\u{2060}\u{FE0F}",
+            "\u{3164}\u{115F}\u{FFA0}",
+            "\u{2800}",
+            "\u{E0020}",
+        ] {
+            assert_eq!(
+                clean_title(invisible),
+                Err(TitleError::Empty),
+                "{invisible:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn title_keeps_joiners_and_is_clean_the_second_time() {
+        // A family, and a Persian word that needs its non-joiner.
+        for title in [
+            "👨\u{200D}👩\u{200D}👧",
+            "می\u{200C}خواهم",
+            "❤\u{FE0F}",
+            "a\u{200B}b",
+        ] {
+            assert_eq!(clean_title(title), Ok(title.into()));
+        }
+        let once = clean_title(" a\u{1} \u{2} \u{200B}\tb\u{3}\n").unwrap();
+        assert_eq!(clean_title(&once), Ok(once.clone()));
     }
 
     #[test]
