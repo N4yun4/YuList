@@ -1,0 +1,518 @@
+//! Connects the window to the application state.
+
+use std::cell::{Cell, RefCell};
+use std::path::{Path, PathBuf};
+use std::rc::{Rc, Weak};
+use std::time::Duration;
+
+use jiff::civil::{Date, DateTime};
+use jiff::{Timestamp, ZonedDateTime};
+use slint::{
+    CloseRequestResponse, ComponentHandle, Model, ModelRc, SharedString, Timer, TimerMode, VecModel,
+};
+
+use super::calendar::Calendar;
+use super::locale::{self, Lang};
+use super::{ActionError, AppState, rows};
+use crate::domain::{Period, Task, TitleError};
+use crate::platform::{system, window as platform_window};
+use crate::store::{self, Accent, Density, Motion, Settings, TextSize, ThemeChoice, WindowPlace};
+
+mod detail;
+mod place;
+mod start;
+
+slint::include_modules!();
+
+const MESSAGE_TIME: Duration = Duration::from_secs(6);
+const FIRST_TICK: Duration = Duration::from_secs(1);
+const CLOCK_INTERVAL: Duration = Duration::from_secs(30);
+
+#[derive(Debug)]
+pub enum StartError {
+    /// The window could not be created.
+    Window(slint::PlatformError),
+}
+
+impl From<slint::PlatformError> for StartError {
+    fn from(error: slint::PlatformError) -> Self {
+        StartError::Window(error)
+    }
+}
+
+/// The window and everything behind it.
+pub struct Ui {
+    window: MainWindow,
+    bridge: Rc<Bridge>,
+}
+
+impl Ui {
+    pub fn window(&self) -> &MainWindow {
+        &self.window
+    }
+
+    /// What the clock does every half minute.
+    pub fn tick(&self, now: DateTime) {
+        self.bridge.tick(now);
+    }
+}
+
+/// Creates the window for the data in `dir` without showing it or starting the clock.
+pub fn build(dir: &Path) -> Result<Ui, StartError> {
+    let window = MainWindow::new()?;
+    let bridge = Rc::new(Bridge {
+        window: window.as_weak(),
+        dir: dir.to_owned(),
+        state: RefCell::new(None),
+        lang: Cell::new(locale::pick(None, &[])),
+        tasks: Rc::default(),
+        calendar: RefCell::new(None),
+        message_timer: Timer::default(),
+        backup_failed: Cell::new(false),
+        place: Cell::new(None),
+    });
+    bridge.connect(&window);
+    bridge.open_store();
+    bridge.restore_place(&window);
+    Ok(Ui { window, bridge })
+}
+
+/// Runs the app until its window is closed.
+pub fn run(dir: &Path) {
+    let result = build(dir).and_then(|ui| {
+        let tick = |bridge: &Weak<Bridge>| {
+            if let Some(bridge) = bridge.upgrade() {
+                bridge.tick(now());
+            }
+        };
+        let (first, later) = (Rc::downgrade(&ui.bridge), Rc::downgrade(&ui.bridge));
+        let clock = Timer::default();
+        clock.start(TimerMode::Repeated, CLOCK_INTERVAL, move || tick(&later));
+        // Soon, for those who only have a quick look, but not before the first frame.
+        Timer::single_shot(FIRST_TICK, move || tick(&first));
+        ui.window.show()?;
+        // The native window is created by the event loop, before it runs what is posted to it.
+        let dark = ui.window.global::<Theme>().get_dark();
+        let _ = slint::invoke_from_event_loop(move || platform_window::set_dark_title_bar(dark));
+        Ok(slint::run_event_loop()?)
+    });
+    if let Err(StartError::Window(error)) = result {
+        eprintln!("{error}");
+        std::process::exit(1);
+    }
+}
+
+fn now() -> DateTime {
+    ZonedDateTime::now().datetime()
+}
+
+pub(crate) struct Bridge {
+    window: slint::Weak<MainWindow>,
+    dir: PathBuf,
+    /// `None` while there is a start problem.
+    state: RefCell<Option<AppState>>,
+    lang: Cell<&'static Lang>,
+    tasks: Rc<VecModel<TaskRow>>,
+    calendar: RefCell<Option<Calendar>>,
+    message_timer: Timer,
+    /// A failing backup is reported once, not every half minute.
+    backup_failed: Cell<bool>,
+    /// Where the window was when it was last neither maximized nor minimized.
+    place: Cell<Option<WindowPlace>>,
+}
+
+impl Bridge {
+    /// Runs `f` with the window. There is none only while the app is shutting down.
+    fn ui<R: Default>(&self, f: impl FnOnce(&MainWindow, App) -> R) -> R {
+        self.window
+            .upgrade()
+            .map(|window| f(&window, window.global::<App>()))
+            .unwrap_or_default()
+    }
+
+    /// Routes every callback here.
+    fn connect(self: &Rc<Self>, window: &MainWindow) {
+        let app = window.global::<App>();
+        app.set_tasks(ModelRc::from(self.tasks.clone()));
+        app.set_data_folder(self.dir.to_string_lossy().as_ref().into());
+        app.on_font_for(|text| locale::font_for(&text).into());
+
+        /// `on!(callback(arguments) => method)`: the closures must not keep the bridge alive.
+        macro_rules! on {
+            ($($connect:ident($($arg:ident),*) => $method:ident;)+) => {$(
+                let weak = Rc::downgrade(self);
+                app.$connect(move |$($arg),*| {
+                    weak.upgrade().map(|bridge| bridge.$method($($arg),*)).unwrap_or_default()
+                });
+            )+};
+        }
+        on! {
+            on_step_day(days) => step_day;
+            on_go_today() => go_today;
+            on_add(title) => add;
+            on_toggle(id) => toggle;
+            on_toggle_important(id) => toggle_important;
+            on_move(id, index) => move_to;
+            on_move_by(id, rows) => move_by;
+            on_delete(id) => delete;
+            on_undo() => undo;
+            on_dismiss_notice() => dismiss_notice;
+            on_open_detail(id) => open_detail;
+            on_close_detail() => close_detail;
+            on_check_title() => check_title;
+            on_leave_field() => leave_field;
+            on_show_calendar() => show_calendar;
+            on_calendar_step_days(days) => calendar_step_days;
+            on_calendar_step_months(months) => calendar_step_months;
+            on_pick_day(index) => pick_day;
+            on_restore_backup() => restore_backup;
+            on_start_empty() => start_empty;
+            on_try_again() => open_store;
+        }
+        let weak = Rc::downgrade(self);
+        window.window().on_close_requested(move || {
+            if let Some(bridge) = weak.upgrade() {
+                bridge.closing();
+            }
+            CloseRequestResponse::HideWindow
+        });
+    }
+
+    // Settings and the clock
+
+    /// Makes the window look and speak the way `settings` say. Can be called at any time.
+    pub(crate) fn apply_settings(&self, settings: &Settings) {
+        let lang = locale::pick(settings.language.as_deref(), &locale::windows_languages());
+        self.lang.set(lang);
+        let dark = match settings.theme {
+            ThemeChoice::System => system::dark_mode(),
+            ThemeChoice::Light => false,
+            ThemeChoice::Dark => true,
+        };
+        self.ui(|window, app| {
+            let theme = window.global::<Theme>();
+            theme.set_dark(dark);
+            theme.set_accent_color(match settings.accent {
+                Accent::Green => AccentColor::Green,
+                Accent::Blue => AccentColor::Blue,
+                Accent::Purple => AccentColor::Purple,
+                Accent::Orange => AccentColor::Orange,
+                Accent::Pink => AccentColor::Pink,
+                Accent::Gray => AccentColor::Gray,
+            });
+            theme.set_scale(match settings.text_size {
+                TextSize::Small => 0.9,
+                TextSize::Normal => 1.0,
+                TextSize::Large => 1.15,
+            });
+            theme.set_compact(settings.density == Density::Compact);
+            theme.set_animated(match settings.motion {
+                Motion::System => system::animations_enabled(),
+                Motion::On => true,
+                Motion::Off => false,
+            });
+            app.set_always_on_top(settings.always_on_top);
+            app.set_ui_font(locale::ui_font(lang).into());
+            // Every language in LANGS has a catalogue, which a test checks.
+            let _ = slint::select_bundled_translation(lang.code);
+        });
+        platform_window::set_dark_title_bar(dark);
+        self.refresh();
+    }
+
+    fn tick(&self, now: DateTime) {
+        let Some((rolled, backup)) = self.state.borrow_mut().as_mut().map(|state| {
+            let rolled = state.clock(now);
+            let backup = store::daily_backup(state.store(), &self.dir, state.today());
+            (rolled, backup)
+        }) else {
+            return;
+        };
+        if rolled {
+            self.save_detail();
+            self.refresh();
+        }
+        let failed_before = self.backup_failed.replace(backup.is_err());
+        if backup.is_err() && !failed_before {
+            self.show_notice(Notice::BackupFailed);
+        }
+        self.remember_place();
+    }
+
+    // The day
+
+    fn step_day(&self, days: i32) {
+        self.change_day(|state| state.step(days.into()));
+    }
+
+    fn go_today(&self) {
+        self.change_day(|state| state.select(state.today()));
+    }
+
+    fn change_day(&self, change: impl FnOnce(&mut AppState)) {
+        self.close_detail();
+        if let Some(state) = self.state.borrow_mut().as_mut() {
+            change(state);
+        }
+        self.refresh();
+    }
+
+    /// Returns the row of the new task, or -1 if it was not added.
+    fn add(&self, title: SharedString) -> i32 {
+        if title.trim().is_empty() {
+            return -1;
+        }
+        match self.act(|state| state.add(&title, Timestamp::now())) {
+            Some(Ok(id)) => {
+                let row = self.index_of(&id.to_string()).unwrap_or(0);
+                self.ui(|_, app| {
+                    // The marked row belongs to the open task, if there is one.
+                    if !app.get_detail_open() {
+                        app.set_current(row);
+                    }
+                });
+                row
+            }
+            Some(Err(ActionError::Title(error))) => {
+                self.ui(|_, app| app.set_add_issue(issue(&error)));
+                -1
+            }
+            _ => -1,
+        }
+    }
+
+    fn toggle(&self, id: SharedString) {
+        self.act_on(&id, |state, id| state.toggle(id, Timestamp::now()));
+    }
+
+    fn toggle_important(&self, id: SharedString) {
+        self.act_on(&id, |state, id| {
+            let task = state.store().get(id)?.ok_or(ActionError::Missing)?;
+            let date = date_of(&task, state);
+            state.edit(id, &task.title, &task.note, !task.important, date)
+        });
+    }
+
+    fn move_to(&self, id: SharedString, index: i32) {
+        let index = usize::try_from(index).unwrap_or(0);
+        self.act_on(&id, |state, id| state.reorder(id, index));
+    }
+
+    fn move_by(&self, id: SharedString, rows: i32) {
+        if let Some(index) = self.index_of(&id) {
+            self.move_to(id, index.saturating_add(rows));
+        }
+    }
+
+    fn delete(&self, id: SharedString) {
+        if self.act_on(&id, |state, id| state.delete(id)) {
+            self.show_notice(Notice::TaskDeleted);
+        }
+    }
+
+    fn undo(&self) {
+        self.act(AppState::undo);
+    }
+
+    /// Runs an action that may write, then shows what is stored, whether it worked or not.
+    fn act<T>(
+        &self,
+        action: impl FnOnce(&mut AppState) -> Result<T, ActionError>,
+    ) -> Option<Result<T, ActionError>> {
+        // First, so that undo will take back this action and not the edit before it.
+        if !self.save_detail() {
+            return None;
+        }
+        let result = self.state.borrow_mut().as_mut().map(action)?;
+        self.finish(result.as_ref().err());
+        Some(result)
+    }
+
+    /// `act` for the task with this id. Returns whether it worked.
+    fn act_on(
+        &self,
+        id: &str,
+        action: impl FnOnce(&mut AppState, u64) -> Result<(), ActionError>,
+    ) -> bool {
+        let Ok(id) = id.parse() else { return false };
+        matches!(self.act(|state| action(state, id)), Some(Ok(())))
+    }
+
+    fn finish(&self, error: Option<&ActionError>) {
+        match error {
+            // Undo now belongs to this action, so the message about a deletion has to go.
+            None => self.dismiss_notice(),
+            Some(ActionError::Store(_)) => self.show_notice(Notice::SaveFailed),
+            Some(ActionError::Title(_) | ActionError::Missing) => {}
+        }
+        self.refresh();
+    }
+
+    fn show_notice(&self, notice: Notice) {
+        self.ui(|_, app| app.set_notice(notice));
+        if notice != Notice::TaskDeleted {
+            self.message_timer.stop();
+            return;
+        }
+        let window = self.window.clone();
+        self.message_timer
+            .start(TimerMode::SingleShot, MESSAGE_TIME, move || {
+                if let Some(window) = window.upgrade() {
+                    window.global::<App>().set_notice(Notice::None);
+                }
+            });
+    }
+
+    fn dismiss_notice(&self) {
+        self.message_timer.stop();
+        self.ui(|_, app| app.set_notice(Notice::None));
+    }
+
+    /// Shows the stored state: the day, its tasks and the open task.
+    fn refresh(&self) {
+        let shown = {
+            let state = self.state.borrow();
+            let Some(state) = state.as_ref() else { return };
+            let day = state
+                .tasks()
+                .and_then(|tasks| Ok((tasks, state.progress()?)));
+            day.map(|(tasks, progress)| {
+                let is_today = state.selected() == state.today();
+                (state.selected(), is_today, tasks, progress)
+            })
+        };
+        let Ok((day, is_today, tasks, (done, total))) = shown else {
+            self.show_notice(Notice::SaveFailed);
+            return;
+        };
+        let title = locale::day_title(self.lang.get(), day);
+        self.ui(|_, app| {
+            let old_index = app.get_current();
+            let old_id = self.id_at(old_index);
+            let same_day = app.get_day_title() == title.as_str();
+            rows::sync(&self.tasks, tasks.iter().map(rows::row).collect());
+            app.set_day_title(title.into());
+            app.set_is_today(is_today);
+            app.set_done_count(done as i32);
+            app.set_total_count(total as i32);
+            // Follow the chosen task. If it was deleted, stay at its place in the list; if it
+            // is still open but on another day, no row stands for it.
+            let index = old_id.and_then(|id| self.index_of(&id));
+            let last = self.tasks.row_count() as i32 - 1;
+            app.set_current(match index {
+                Some(index) => index,
+                None if same_day && self.detail_task().is_none() => old_index.min(last),
+                None => -1,
+            });
+        });
+        self.refresh_detail();
+    }
+
+    fn id_at(&self, index: i32) -> Option<SharedString> {
+        let index = usize::try_from(index).ok()?;
+        self.tasks.row_data(index).map(|row| row.id)
+    }
+
+    fn index_of(&self, id: &str) -> Option<i32> {
+        let index = self.tasks.iter().position(|row| row.id == id)?;
+        index.try_into().ok()
+    }
+
+    // The end
+
+    fn closing(&self) {
+        self.save_detail();
+        self.remember_place();
+        if let Some(state) = self.state.borrow_mut().as_mut() {
+            let window = self.place.get();
+            if window != state.settings().window {
+                let settings = Settings {
+                    window,
+                    ..state.settings().clone()
+                };
+                // The app is going away; losing the place of its window is harmless.
+                let _ = state.update_settings(settings, now());
+            }
+        }
+    }
+}
+
+fn issue(error: &TitleError) -> TitleIssue {
+    match error {
+        TitleError::Empty => TitleIssue::Empty,
+        TitleError::TooLong => TitleIssue::TooLong,
+    }
+}
+
+fn date_of(task: &Task, state: &AppState) -> Date {
+    match task.period {
+        Period::Day(date) => date,
+        Period::Week(_) | Period::Month { .. } => state.selected(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::store::{Store, StoreError};
+
+    fn build_in(dir: &Path) -> Ui {
+        i_slint_backend_testing::init_no_event_loop();
+        let store = Store::open(dir).unwrap();
+        let mut state = AppState::open(store, now()).unwrap();
+        state.add("stored", Timestamp::now()).unwrap();
+        drop(state);
+        build(dir).unwrap()
+    }
+
+    #[test]
+    fn a_failed_write_is_reported_and_the_stored_state_shown_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let ui = build_in(dir.path());
+        let app = ui.window.global::<App>();
+        // What the list would show had the write gone through.
+        let mut row = ui.bridge.tasks.row_data(0).unwrap();
+        row.done = true;
+        ui.bridge.tasks.set_row_data(0, row);
+
+        let failure = || Err::<(), _>(ActionError::Store(StoreError::Io("disk full".into())));
+        ui.bridge.act(|_| failure());
+        assert_eq!(app.get_notice(), Notice::SaveFailed);
+        assert!(!ui.bridge.tasks.row_data(0).unwrap().done);
+
+        // It stays until something is saved again.
+        ui.bridge.toggle(ui.bridge.id_at(0).unwrap());
+        assert_eq!(app.get_notice(), Notice::None);
+    }
+
+    #[test]
+    fn a_failing_backup_is_reported_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let ui = build_in(dir.path());
+        let app = ui.window.global::<App>();
+        // A file where the folder should be.
+        std::fs::write(dir.path().join("backups"), "").unwrap();
+        ui.tick(now());
+        assert_eq!(app.get_notice(), Notice::BackupFailed);
+        ui.bridge.dismiss_notice();
+        ui.tick(now());
+        assert_eq!(app.get_notice(), Notice::None);
+    }
+
+    #[test]
+    fn a_callback_for_a_task_that_is_gone_changes_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let ui = build_in(dir.path());
+        let app = ui.window.global::<App>();
+        for id in ["999", "", "-1", "not a number"] {
+            app.invoke_delete(id.into());
+            app.invoke_toggle(id.into());
+            app.invoke_move_by(id.into(), 1);
+            app.invoke_open_detail(id.into());
+        }
+        assert_eq!(ui.bridge.tasks.row_count(), 1);
+        assert!(!ui.bridge.tasks.row_data(0).unwrap().done);
+        assert!(!app.get_detail_open());
+        assert_eq!(app.get_notice(), Notice::None);
+    }
+}

@@ -4,6 +4,7 @@ pub mod autostart;
 pub mod instance;
 pub mod shell;
 pub mod system;
+pub mod window;
 
 use std::ffi::OsStr;
 use std::os::windows::ffi::OsStrExt;

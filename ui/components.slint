@@ -1,0 +1,388 @@
+import { Theme } from "theme.slint";
+
+/// Line icons on a 16 x 16 grid, all drawn with the same stroke.
+export global Icons {
+    out property <string> plus: "M8 3 V13 M3 8 H13";
+    out property <string> close: "M4 4 L12 12 M12 4 L4 12";
+    out property <string> left: "M10 3.5 L5.5 8 L10 12.5";
+    out property <string> right: "M6 3.5 L10.5 8 L6 12.5";
+    out property <string> check: "M3.5 8.5 L6.5 11.5 L12.5 5";
+    out property <string> grip: "M4 6 H12 M4 10 H12";
+    out property <string> more: "M2.9 8 a0.6 0.6 0 1 0 1.2 0 a0.6 0.6 0 1 0 -1.2 0 M7.4 8 a0.6 0.6 0 1 0 1.2 0 a0.6 0.6 0 1 0 -1.2 0 M11.9 8 a0.6 0.6 0 1 0 1.2 0 a0.6 0.6 0 1 0 -1.2 0";
+    out property <string> calendar: "M3 4.5 H13 V13 H3 Z M3 7.5 H13 M5.5 2.5 V4.5 M10.5 2.5 V4.5";
+    out property <string> trash: "M3 4.5 H13 M6 4.5 V2.8 H10 V4.5 M4.3 4.5 L5 13 H11 L11.7 4.5";
+}
+
+export component Icon inherits Rectangle {
+    in property <string> commands;
+    in property <color> tint: Theme.muted;
+    width: Theme.icon-size;
+    height: Theme.icon-size;
+    Path {
+        viewbox-width: 16;
+        viewbox-height: 16;
+        commands: root.commands;
+        stroke: root.tint;
+        stroke-width: 1.4px * Theme.scale;
+        stroke-line-cap: round;
+        stroke-line-join: round;
+    }
+}
+
+export component FocusRing inherits Rectangle {
+    border-width: 2px;
+    border-color: Theme.accent;
+    border-radius: Theme.radius;
+}
+
+component Tip inherits Rectangle {
+    in property <string> text;
+    background: Theme.text;
+    border-radius: 4px;
+    HorizontalLayout {
+        padding: 6px;
+        // Room for the pointer, which rests on the left edge.
+        padding-left: 12px;
+        padding-right: 12px;
+        Text {
+            text: root.text;
+            color: Theme.bg;
+            font-size: Theme.small-size;
+        }
+    }
+}
+
+/// Mouse, keyboard and screen reader behaviour shared by everything that can be pressed.
+/// Clicking does not move the keyboard focus, so typing can go on.
+export component Pressable inherits Rectangle {
+    in property <string> label;
+    in property <bool> enabled: true;
+    in property <bool> tab-stop: true;
+    out property <bool> has-focus: scope.has-focus;
+    out property <bool> has-hover: touch.has-hover;
+    callback clicked();
+
+    forward-focus: scope;
+    border-radius: Theme.radius;
+    background: touch.pressed ? Theme.line : touch.has-hover ? Theme.hover : transparent;
+    animate background { duration: Theme.motion; }
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if (root.enabled) { root.clicked(); } }
+
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+    scope := FocusScope {
+        enabled: root.enabled;
+        focus-on-click: false;
+        focus-on-tab-navigation: root.tab-stop;
+        key-pressed(event) => {
+            if (event.text == Key.Return || event.text == Key.Space) {
+                root.clicked();
+                return accept;
+            }
+            reject
+        }
+    }
+    @children
+    if scope.has-focus: FocusRing { border-radius: root.border-radius; }
+}
+
+export component IconButton inherits Pressable {
+    in property <string> icon;
+    in property <color> tint: self.has-hover ? Theme.text : Theme.muted;
+    width: Theme.control-height;
+    height: Theme.control-height;
+    Icon {
+        commands: root.icon;
+        tint: root.tint;
+    }
+    Tooltip { Tip { text: root.label; } }
+}
+
+export component TextButton inherits Pressable {
+    in property <bool> primary;
+    horizontal-stretch: 0;
+    height: Theme.control-height;
+    border-width: root.primary ? 0px : 1px;
+    border-color: Theme.line;
+    background: root.primary
+        ? (self.has-hover ? Theme.accent.with-alpha(0.88) : Theme.accent)
+        : self.has-hover ? Theme.hover : Theme.bg;
+    HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+        Text {
+            text: root.label;
+            color: root.primary ? Theme.on-accent : Theme.text;
+            font-weight: root.primary ? 600 : 400;
+            vertical-alignment: center;
+            horizontal-alignment: center;
+            overflow: elide;
+            accessible-role: none;
+        }
+    }
+}
+
+/// A place in the sidebar.
+export component NavItem inherits Pressable {
+    in property <bool> active;
+    height: 36px * Theme.scale;
+    background: root.active ? Theme.line : self.has-hover ? Theme.hover : transparent;
+    accessible-role: tab;
+    accessible-item-selected: root.active;
+    Rectangle {
+        x: 0;
+        width: 3px;
+        border-radius: 1.5px;
+        height: root.active ? 16px * Theme.scale : 0px;
+        background: Theme.accent;
+        animate height { duration: Theme.motion; easing: ease-out; }
+    }
+    Text {
+        x: 14px;
+        width: parent.width - 22px;
+        height: 100%;
+        text: root.label;
+        color: root.active ? Theme.text : Theme.muted;
+        font-weight: root.active ? 600 : 400;
+        vertical-alignment: center;
+        overflow: elide;
+        accessible-role: none;
+    }
+}
+
+/// The round tick of a task.
+export component Check inherits Rectangle {
+    in property <bool> done;
+    in property <bool> has-hover;
+    width: 18px * Theme.scale;
+    height: self.width;
+    border-radius: self.width / 2;
+    border-width: 1.5px;
+    border-color: root.done || root.has-hover ? Theme.accent : Theme.muted;
+    background: root.done ? Theme.accent : transparent;
+    animate background, border-color { duration: Theme.motion; }
+    if root.done: Icon {
+        width: 12px * Theme.scale;
+        height: self.width;
+        commands: Icons.check;
+        tint: Theme.on-accent;
+    }
+}
+
+/// The dot that marks an important task.
+export component ImportantDot inherits Rectangle {
+    // Whole pixels only: a fraction makes such a small circle lopsided.
+    width: Theme.scale > 1.1 ? 8px : 6px;
+    height: self.width;
+    border-radius: self.width / 2;
+    background: Theme.accent;
+}
+
+/// An on/off switch without its label.
+export component Switch inherits Rectangle {
+    in property <bool> on;
+    width: 34px * Theme.scale;
+    height: 20px * Theme.scale;
+    border-radius: self.height / 2;
+    border-width: 1.5px;
+    border-color: root.on ? Theme.accent : Theme.muted;
+    background: root.on ? Theme.accent : transparent;
+    animate background, border-color { duration: Theme.motion; }
+    Rectangle {
+        width: 10px * Theme.scale;
+        height: self.width;
+        border-radius: self.width / 2;
+        x: root.on ? parent.width - self.width - 5px * Theme.scale : 5px * Theme.scale;
+        background: root.on ? Theme.on-accent : Theme.muted;
+        animate x, background { duration: Theme.motion; easing: ease-out; }
+    }
+}
+
+/// One line of text that scrolls sideways with the cursor. The frame is up to the parent.
+export component LineField inherits Rectangle {
+    in-out property <string> text <=> input.text;
+    in property <string> label;
+    in property <string> font-family <=> input.font-family;
+    out property <bool> has-focus: input.has-focus;
+    callback accepted();
+    callback edited();
+
+    clip: true;
+    forward-focus: input;
+    accessible-role: text-input;
+    accessible-label: root.label;
+    accessible-value <=> input.text;
+    accessible-placeholder-text: root.label;
+    accessible-action-set-value(value) => {
+        input.text = value;
+        root.edited();
+    }
+
+    if input.text == "" && input.preedit-text == "": Text {
+        x: 0;
+        width: 100%;
+        height: 100%;
+        text: root.label;
+        color: Theme.muted;
+        vertical-alignment: center;
+        overflow: elide;
+        accessible-role: none;
+    }
+    input := TextInput {
+        property <length> offset;
+        x: min(0px, max(parent.width - self.width, self.offset));
+        width: max(parent.width, self.preferred-width + 2px);
+        height: 100%;
+        vertical-alignment: center;
+        color: Theme.text;
+        selection-background-color: Theme.accent;
+        selection-foreground-color: Theme.on-accent;
+        accessible-role: none;
+        cursor-position-changed(position) => {
+            if (position.x + self.offset < 0px) {
+                self.offset = -position.x;
+            } else if (position.x + self.offset > parent.width - 2px) {
+                self.offset = parent.width - 2px - position.x;
+            }
+        }
+        accepted => { root.accepted(); }
+        edited => { root.edited(); }
+    }
+}
+
+/// Wrapped text of several lines that scrolls down with the cursor.
+export component TextBox inherits Rectangle {
+    in-out property <string> text <=> input.text;
+    in property <string> label;
+    in property <string> placeholder;
+    in property <length> font-size <=> input.font-size;
+    in property <int> font-weight <=> input.font-weight;
+    in property <string> font-family <=> input.font-family;
+    /// Enter leaves the field instead of starting a new line.
+    in property <bool> enter-accepts;
+    out property <length> text-height: input.preferred-height;
+    out property <bool> has-focus: input.has-focus;
+    callback accepted();
+    callback edited();
+    callback left();
+
+    changed has-focus => { if (!self.has-focus) { root.left(); } }
+    forward-focus: input;
+    accessible-role: text-input;
+    accessible-label: root.label;
+    accessible-value <=> input.text;
+    accessible-placeholder-text: root.placeholder;
+    accessible-action-set-value(value) => {
+        input.text = value;
+        root.edited();
+    }
+
+    if input.text == "" && input.preedit-text == "": Text {
+        x: 0;
+        y: 0;
+        width: 100%;
+        text: root.placeholder;
+        font-size: root.font-size;
+        font-weight: root.font-weight;
+        color: Theme.muted;
+        overflow: elide;
+        accessible-role: none;
+    }
+    flick := Flickable {
+        mouse-drag-pan-enabled: false;
+        content-width: self.width;
+        content-height: max(self.height, input.preferred-height);
+        input := TextInput {
+            property <length> line: self.font-size * 1.5;
+            single-line: false;
+            wrap: word-wrap;
+            page-height: flick.height;
+            color: Theme.text;
+            selection-background-color: Theme.accent;
+            selection-foreground-color: Theme.on-accent;
+            accessible-role: none;
+            key-pressed(event) => {
+                if (root.enter-accepts && event.text == Key.Return) {
+                    root.accepted();
+                    return accept;
+                }
+                reject
+            }
+            edited => { root.edited(); }
+            cursor-position-changed(position) => {
+                if (position.y + flick.content-y < 0px) {
+                    flick.content-y = -position.y;
+                } else if (position.y + self.line + flick.content-y > flick.height) {
+                    flick.content-y = min(0px, flick.height - position.y - self.line);
+                }
+            }
+        }
+    }
+}
+
+/// Creates only the rows in view. The name and the extra properties are what the Slint
+/// compiler looks for.
+export component ListView inherits Flickable {
+    out property <length> visible-width: self.width;
+    out property <length> visible-height: self.height;
+    // The compiler supplies the body.
+    public function ensure-row-visible(row: int, behavior: ScrollBehavior) { }
+    mouse-drag-pan-enabled: false;
+    @children
+}
+
+/// A 4 px bar that shows itself while the pointer is near or the list moves.
+export component ScrollBar inherits Rectangle {
+    in-out property <length> content-y;
+    in property <length> content-height;
+    in property <bool> near;
+    property <length> hidden: max(0px, root.content-height - root.height);
+    property <length> bar-height: max(32px, root.height * (root.height / max(1px, root.content-height)));
+    property <length> travel: max(1px, root.height - root.bar-height);
+    property <bool> moving;
+
+    width: 12px;
+    visible: root.hidden > 0px;
+    changed content-y => {
+        root.moving = true;
+        rest.restart();
+    }
+    rest := Timer {
+        interval: 900ms;
+        running: root.moving;
+        triggered => { root.moving = false; }
+    }
+
+    bar := Rectangle {
+        width: 4px;
+        height: root.bar-height;
+        y: root.travel * clamp(-root.content-y / max(1px, root.hidden), 0, 1);
+        border-radius: 2px;
+        background: touch.pressed || touch.has-hover ? Theme.muted
+            : root.near || root.moving ? Theme.muted.with-alpha(0.5)
+            : transparent;
+        animate background { duration: Theme.motion; }
+    }
+    touch := TouchArea {
+        property <length> grab;
+        function follow() {
+            root.content-y = -root.hidden * clamp((self.mouse-y - self.grab) / root.travel, 0, 1);
+        }
+        pointer-event(event) => {
+            if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
+                // Beside the bar: bring its middle to the pointer.
+                self.grab = self.mouse-y >= bar.y && self.mouse-y <= bar.y + bar.height
+                    ? self.mouse-y - bar.y
+                    : root.bar-height / 2;
+                self.follow();
+            }
+        }
+        moved => { if (self.pressed) { self.follow(); } }
+    }
+}

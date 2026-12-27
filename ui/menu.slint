@@ -1,0 +1,107 @@
+import { Theme } from "theme.slint";
+
+component Entry inherits Rectangle {
+    in property <string> label;
+    in property <bool> enabled: true;
+    in property <bool> current;
+    callback clicked();
+    callback hovered();
+    height: Theme.control-height;
+    border-radius: 4px;
+    background: root.current && root.enabled ? Theme.line : transparent;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if (root.enabled) { root.clicked(); } }
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 24px;
+        Text {
+            text: root.label;
+            color: root.enabled ? Theme.text : Theme.muted;
+            vertical-alignment: center;
+            accessible-role: none;
+        }
+    }
+    TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+        moved => { root.hovered(); }
+        property <bool> entered: self.has-hover;
+        changed entered => { if (self.entered) { root.hovered(); } }
+    }
+}
+
+/// The actions of one task. It remembers whose menu it is, as the list may change meanwhile.
+export component TaskMenu inherits PopupWindow {
+    in property <bool> important;
+    in property <bool> can-move-up;
+    in property <bool> can-move-down;
+    callback open();
+    callback toggle-important();
+    callback move-up();
+    callback move-down();
+    callback delete();
+
+    close-policy: close-on-click-outside;
+    init => { keys.focus(); }
+
+    keys := FocusScope {
+        property <int> current: 0;
+        pure function usable(index: int) -> bool {
+            index == 2 ? root.can-move-up : index == 3 ? root.can-move-down : true
+        }
+        function step(by: int) {
+            self.current = mod(self.current + by + 5, 5);
+            if (!self.usable(self.current)) { self.current = mod(self.current + by + 5, 5); }
+            if (!self.usable(self.current)) { self.current = mod(self.current + by + 5, 5); }
+        }
+        function choose(index: int) {
+            root.close();
+            if (index == 0) { root.open(); }
+            if (index == 1) { root.toggle-important(); }
+            if (index == 2) { root.move-up(); }
+            if (index == 3) { root.move-down(); }
+            if (index == 4) { root.delete(); }
+        }
+        key-pressed(event) => {
+            if (event.text == Key.DownArrow || event.text == Key.Tab) {
+                self.step(1);
+                return accept;
+            }
+            if (event.text == Key.UpArrow || event.text == Key.Backtab) {
+                self.step(-1);
+                return accept;
+            }
+            if (event.text == Key.Return || event.text == Key.Space) {
+                self.choose(self.current);
+                return accept;
+            }
+            reject
+        }
+
+        Rectangle {
+            background: Theme.bg;
+            border-width: 1px;
+            border-color: Theme.line;
+            border-radius: Theme.radius;
+        }
+        VerticalLayout {
+            padding: 4px;
+            for label[i] in [
+                @tr("Open"),
+                root.important ? @tr("Not important") : @tr("Important"),
+                @tr("Move up"),
+                @tr("Move down"),
+                @tr("Delete"),
+            ]: Entry {
+                label: label;
+                enabled: keys.usable(i);
+                current: keys.current == i;
+                hovered => { keys.current = i; }
+                clicked => { keys.choose(i); }
+            }
+        }
+    }
+}

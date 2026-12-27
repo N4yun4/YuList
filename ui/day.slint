@@ -1,0 +1,247 @@
+import { App, Notice, TitleIssue } from "app.slint";
+import { Icon, IconButton, Icons, LineField, TextButton } from "components.slint";
+import { DetailPanel } from "detail.slint";
+import { TaskList } from "tasks.slint";
+import { Theme } from "theme.slint";
+
+component AddField inherits Rectangle {
+    out property <bool> has-focus: field.has-focus;
+    callback added(row: int);
+    forward-focus: field;
+    height: 44px * Theme.scale;
+    vertical-stretch: 0;
+    border-radius: Theme.radius;
+    border-width: field.has-focus ? 2px : 1px;
+    border-color: field.has-focus ? Theme.accent : Theme.line;
+    animate border-color { duration: Theme.motion; }
+    // Anywhere in the frame starts typing.
+    TouchArea {
+        mouse-cursor: text;
+        clicked => { field.focus(); }
+    }
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 12px;
+        spacing: 12px;
+        VerticalLayout {
+            alignment: center;
+            Icon {
+                commands: Icons.plus;
+                tint: field.has-focus ? Theme.accent : Theme.muted;
+            }
+        }
+        field := LineField {
+            property <int> new-row;
+            horizontal-stretch: 1;
+            label: @tr("Add task");
+            font-family: App.font-for(self.text);
+            edited => { App.add-issue = TitleIssue.none; }
+            accepted => {
+                self.new-row = App.add(self.text);
+                if (self.new-row >= 0) {
+                    self.text = "";
+                    root.added(self.new-row);
+                }
+            }
+        }
+    }
+}
+
+component Message inherits Rectangle {
+    /// The button the keyboard is on is about to disappear.
+    callback focus-lost();
+    height: 40px * Theme.scale;
+    border-radius: Theme.radius;
+    border-width: 1px;
+    border-color: Theme.line;
+    background: Theme.surface;
+    accessible-role: AccessibleRole.text;
+    accessible-label: text.text;
+    accessible-live-region: polite;
+    HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 4px;
+        spacing: 12px;
+        text := Text {
+            horizontal-stretch: 1;
+            text: App.notice == Notice.task-deleted ? @tr("Task deleted")
+                : App.notice == Notice.backup-failed ? @tr("Today's backup could not be written")
+                : @tr("The change could not be saved");
+            color: App.notice == Notice.task-deleted ? Theme.text : Theme.warning;
+            vertical-alignment: center;
+            overflow: elide;
+            accessible-role: none;
+        }
+        VerticalLayout {
+            alignment: center;
+            if App.notice == Notice.task-deleted: TextButton {
+                label: @tr("Undo");
+                clicked => {
+                    if (self.has-focus) { root.focus-lost(); }
+                    App.undo();
+                }
+            }
+            if App.notice != Notice.task-deleted: IconButton {
+                label: @tr("Close");
+                icon: Icons.close;
+                clicked => {
+                    if (self.has-focus) { root.focus-lost(); }
+                    App.dismiss-notice();
+                }
+            }
+        }
+    }
+}
+
+export component DayView inherits Rectangle {
+    property <bool> wide: self.width >= 640px * Theme.scale;
+    property <length> panel-width: !App.detail-open ? 0px : self.wide ? 320px * Theme.scale : self.width;
+    property <bool> covered: App.detail-open && !self.wide;
+    property <bool> panel-open: App.detail-open;
+    property <string> shown-day: App.day-title;
+
+    public function focus-add() {
+        if (App.detail-open && !root.wide) { App.close-detail(); }
+        add.focus();
+    }
+    public function focus-list() {
+        list.take-focus(true);
+    }
+    public function step(by: int) {
+        if (list.has-focus) {
+            list.step(by);
+        } else {
+            list.take-focus(true);
+        }
+    }
+    function open(id: string, by-keyboard: bool) {
+        App.open-detail(id);
+        if (by-keyboard || !root.wide) {
+            detail.focus-title();
+        } else {
+            list.take-focus(false);
+        }
+    }
+
+    changed shown-day => { list.start-over(); }
+    // A field that disappears takes the keyboard with it, shortcuts included.
+    changed covered => { if (self.covered) { detail.focus-title(); } }
+    changed panel-open => {
+        if (!self.panel-open && !list.has-focus && !add.has-focus) { list.take-focus(false); }
+    }
+
+    main := Rectangle {
+        x: 0;
+        width: root.width - (root.wide ? root.panel-width : 0px);
+        visible: root.wide || !App.detail-open;
+        VerticalLayout {
+            padding-top: 26px;
+            padding-bottom: 16px;
+            HorizontalLayout {
+                padding-left: 32px;
+                padding-right: 32px;
+                spacing: 8px;
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 4px;
+                    Text {
+                        text: App.day-title;
+                        color: Theme.text;
+                        font-size: Theme.title-size;
+                        font-weight: 600;
+                        wrap: word-wrap;
+                    }
+                    Text {
+                        // The line keeps its height on an empty day.
+                        text: App.total-count == 0 ? " " : @tr("{0} of {1} done", App.done-count, App.total-count);
+                        color: Theme.muted;
+                        font-size: Theme.small-size;
+                    }
+                }
+                VerticalLayout {
+                    horizontal-stretch: 0;
+                    alignment: start;
+                    HorizontalLayout {
+                        spacing: 4px;
+                        if !App.is-today: TextButton {
+                            label: @tr("Today");
+                            clicked => {
+                                if (self.has-focus) { list.take-focus(true); }
+                                App.go-today();
+                            }
+                        }
+                        IconButton {
+                            label: @tr("Previous day");
+                            icon: Icons.left;
+                            clicked => { App.step-day(-1); }
+                        }
+                        IconButton {
+                            label: @tr("Next day");
+                            icon: Icons.right;
+                            clicked => { App.step-day(1); }
+                        }
+                    }
+                }
+            }
+            Rectangle { height: 16px; }
+            Rectangle {
+                vertical-stretch: 1;
+                list := TaskList {
+                    panel-shown: App.detail-open;
+                    open(id, by-keyboard) => { root.open(id, by-keyboard); }
+                }
+                if App.tasks.length == 0: VerticalLayout {
+                    alignment: center;
+                    padding-left: 32px;
+                    padding-right: 32px;
+                    spacing: 6px;
+                    Text {
+                        text: App.total-count > 0 ? @tr("Everything is done") : @tr("Nothing planned for this day");
+                        color: Theme.text;
+                        font-size: Theme.heading-size;
+                        horizontal-alignment: center;
+                        wrap: word-wrap;
+                    }
+                    Text {
+                        text: @tr("Press {} to add a task", "Ctrl+N");
+                        color: Theme.muted;
+                        horizontal-alignment: center;
+                        wrap: word-wrap;
+                    }
+                }
+                if App.notice != Notice.none: Message {
+                    width: min(self.preferred-width, parent.width - 64px);
+                    y: parent.height - self.height - 8px;
+                    focus-lost => { list.take-focus(true); }
+                }
+            }
+            Rectangle { height: 8px; }
+            HorizontalLayout {
+                padding-left: 32px;
+                padding-right: 32px;
+                VerticalLayout {
+                    spacing: 6px;
+                    if App.add-issue == TitleIssue.too-long: Text {
+                        text: @tr("Titles can have at most {} characters", 200);
+                        color: Theme.warning;
+                        font-size: Theme.small-size;
+                        wrap: word-wrap;
+                        accessible-live-region: polite;
+                    }
+                    add := AddField { added(row) => { list.reveal(row); } }
+                }
+            }
+        }
+    }
+
+    detail := DetailPanel {
+        x: root.width - self.width;
+        width: root.panel-width;
+        visible: App.detail-open;
+        full: !root.wide;
+        closed => {
+            App.close-detail();
+            list.take-focus(true);
+        }
+    }
+}

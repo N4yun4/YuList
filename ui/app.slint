@@ -1,0 +1,85 @@
+export enum View { day, settings }
+export enum Notice { none, task-deleted, save-failed, backup-failed }
+export enum TitleIssue { none, empty, too-long }
+/// Why there is no task list to show.
+export enum StartProblem { none, damaged, too-new, in-use, unreadable }
+
+/// Task ids do not fit in an int, so they travel as text.
+export struct TaskRow { id: string, title: string, done: bool, important: bool }
+
+export struct CalendarDay {
+    number: int,
+    label: string,
+    in-month: bool,
+    today: bool,
+    selected: bool,
+}
+
+/// What Rust shows and what the user asks for.
+export global App {
+    in-out property <View> view;
+    in property <StartProblem> problem;
+    in property <bool> always-on-top;
+    in property <string> ui-font: "Segoe UI";
+    /// The font that has the characters of a text the user wrote.
+    pure callback font-for(text: string) -> string;
+
+    // The day
+    in property <string> day-title;
+    in property <bool> is-today: true;
+    in property <int> done-count;
+    in property <int> total-count;
+    in property <[TaskRow]> tasks;
+    /// Index of the chosen task, or -1.
+    in-out property <int> current: -1;
+    in-out property <TitleIssue> add-issue;
+    callback step-day(days: int);
+    callback go-today();
+    /// Returns the row of the new task, or -1 if it was not added.
+    callback add(title: string) -> int;
+    callback toggle(id: string);
+    callback toggle-important(id: string);
+    callback move(id: string, to-index: int);
+    callback move-by(id: string, rows: int);
+    callback delete(id: string);
+    callback undo();
+
+    // The message at the bottom
+    in property <Notice> notice;
+    callback dismiss-notice();
+
+    // The open task
+    in property <bool> detail-open;
+    in property <string> detail-id;
+    in-out property <string> detail-title;
+    in-out property <string> detail-note;
+    in property <bool> detail-important;
+    in property <string> detail-date;
+    in property <TitleIssue> detail-issue;
+    callback open-detail(id: string);
+    callback close-detail();
+    /// The title was typed in: is it still acceptable?
+    callback check-title();
+    /// A field was left: store what it holds.
+    callback leave-field();
+
+    // The calendar of the open task
+    in property <string> calendar-title;
+    in property <[string]> calendar-weekdays;
+    in property <[CalendarDay]> calendar-days;
+    /// Index of the day the keyboard is on.
+    in property <int> calendar-current;
+    callback show-calendar();
+    callback calendar-step-days(days: int);
+    callback calendar-step-months(months: int);
+    callback pick-day(index: int);
+
+    // Start problems
+    in property <string> data-folder;
+    in property <string> backup-date;
+    in property <int> backup-tasks;
+    in property <bool> recovery-failed;
+    callback restore-backup();
+    callback start-empty();
+    callback try-again();
+}

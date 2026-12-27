@@ -1,0 +1,159 @@
+import { App, TitleIssue } from "app.slint";
+import { CalendarPopup } from "calendar.slint";
+import { Icon, IconButton, Icons, ImportantDot, Pressable, Switch, TextBox } from "components.slint";
+import { Theme } from "theme.slint";
+
+component Separator inherits Rectangle {
+    height: 1px;
+    background: Theme.line;
+}
+
+/// A full-width line of the panel: icon, text, and something at the end.
+component Line inherits Pressable {
+    in property <string> icon;
+    in property <string> text;
+    height: 40px * Theme.scale;
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        spacing: 12px;
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: Theme.icon-size;
+                height: Theme.icon-size;
+                if root.icon != "": Icon { commands: root.icon; }
+                if root.icon == "": ImportantDot { }
+            }
+        }
+        Text {
+            horizontal-stretch: 1;
+            text: root.text;
+            color: Theme.text;
+            vertical-alignment: center;
+            overflow: elide;
+            accessible-role: none;
+        }
+        VerticalLayout {
+            alignment: center;
+            @children
+        }
+    }
+}
+
+/// Everything about one task. Fields save themselves when they are left.
+export component DetailPanel inherits Rectangle {
+    /// The panel takes the place of the list instead of standing beside it.
+    in property <bool> full;
+    callback closed();
+
+    public function focus-title() {
+        title.focus();
+    }
+
+    clip: true;
+    background: Theme.bg;
+    if !root.full: Rectangle {
+        x: 0;
+        width: 1px;
+        background: Theme.line;
+    }
+
+    VerticalLayout {
+        padding-left: root.full ? 24px : 16px;
+        padding-right: root.full ? 24px : 16px;
+        padding-top: 26px;
+        padding-bottom: 16px;
+
+        HorizontalLayout {
+            alignment: root.full ? start : end;
+            IconButton {
+                label: @tr("Close details");
+                icon: root.full ? Icons.left : Icons.close;
+                clicked => { root.closed(); }
+            }
+        }
+        Rectangle { height: 8px; }
+        HorizontalLayout {
+            padding-left: 8px;
+            padding-right: 8px;
+            VerticalLayout {
+                spacing: 6px;
+                title := TextBox {
+                    // Long titles wrap, but never push the rest of the panel away.
+                    vertical-stretch: 0;
+                    height: clamp(self.text-height, 24px * Theme.scale, 112px * Theme.scale);
+                    label: @tr("Title");
+                    placeholder: @tr("Title");
+                    text <=> App.detail-title;
+                    font-family: App.font-for(App.detail-title);
+                    font-size: Theme.heading-size;
+                    font-weight: 600;
+                    enter-accepts: true;
+                    edited => { App.check-title(); }
+                    accepted => { App.leave-field(); }
+                    left => { App.leave-field(); }
+                }
+                if App.detail-issue != TitleIssue.none: Text {
+                    text: App.detail-issue == TitleIssue.empty ? @tr("A task needs a title")
+                        : @tr("Titles can have at most {} characters", 200);
+                    color: Theme.warning;
+                    font-size: Theme.small-size;
+                    wrap: word-wrap;
+                    accessible-live-region: polite;
+                }
+            }
+        }
+        Rectangle { height: 12px; }
+        Separator { }
+        Rectangle { height: 4px; }
+        date := Line {
+            label: @tr("Date");
+            accessible-value: App.detail-date;
+            icon: Icons.calendar;
+            text: App.detail-date;
+            clicked => {
+                App.show-calendar();
+                calendar.show();
+            }
+            calendar := CalendarPopup {
+                x: 0px;
+                y: date.height + 4px;
+            }
+        }
+        Line {
+            label: @tr("Important");
+            accessible-role: switch;
+            accessible-checkable: true;
+            accessible-checked: App.detail-important;
+            text: @tr("Important");
+            clicked => { App.toggle-important(App.detail-id); }
+            Switch { on: App.detail-important; }
+        }
+        Rectangle { height: 4px; }
+        Separator { }
+        Rectangle { height: 12px; }
+        HorizontalLayout {
+            vertical-stretch: 1;
+            padding-left: 8px;
+            padding-right: 8px;
+            TextBox {
+                vertical-stretch: 1;
+                min-height: 40px;
+                label: @tr("Note");
+                placeholder: @tr("Add a note");
+                text <=> App.detail-note;
+                font-family: App.font-for(App.detail-note);
+                font-size: Theme.body-size;
+                left => { App.leave-field(); }
+            }
+        }
+        Rectangle { height: 8px; }
+        Line {
+            label: @tr("Delete task");
+            icon: Icons.trash;
+            text: @tr("Delete task");
+            clicked => { App.delete(App.detail-id); }
+        }
+    }
+}

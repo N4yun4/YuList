@@ -1,0 +1,313 @@
+import { App, TaskRow } from "app.slint";
+import {
+    Check, FocusRing, Icon, IconButton, Icons, ImportantDot, ListView, ScrollBar
+} from "components.slint";
+import { TaskMenu } from "menu.slint";
+import { Theme } from "theme.slint";
+
+component TaskLine inherits Rectangle {
+    in property <TaskRow> task;
+    in property <int> index;
+    in property <bool> current;
+    /// The keyboard is on this row.
+    in property <bool> focused;
+    /// The pointer is on this row's part of the grip strip.
+    in property <bool> grip-hover;
+    in property <bool> dragged;
+    out property <bool> hovered: touch.has-hover || root.grip-hover;
+    callback open();
+    callback toggle();
+    /// Where the menu starts, or ends when it belongs to the button; relative to this row.
+    callback show-menu(x: length, y: length, ends: bool);
+
+    height: Theme.row-height;
+    accessible-role: list-item;
+    accessible-label: root.task.title;
+    accessible-description: root.task.important ? @tr("Important") : "";
+    accessible-item-index: root.index;
+    accessible-item-selectable: true;
+    accessible-item-selected: root.current;
+    accessible-action-default => { root.open(); }
+
+    if root.hovered || root.focused: Icon {
+        x: 12px;
+        commands: Icons.grip;
+    }
+    line := Rectangle {
+        x: 32px;
+        width: parent.width - 64px;
+        border-radius: Theme.radius;
+        background: root.hovered || root.current || root.dragged ? Theme.surface : transparent;
+        animate background { duration: Theme.motion; }
+        touch := TouchArea {
+            clicked => { root.open(); }
+            pointer-event(event) => {
+                if (event.kind == PointerEventKind.up && event.button == PointerEventButton.right) {
+                    root.show-menu(line.x + self.mouse-x, self.mouse-y, false);
+                }
+            }
+            HorizontalLayout {
+                padding-right: 4px;
+                tick := Rectangle {
+                    width: 38px * Theme.scale;
+                    accessible-role: checkbox;
+                    accessible-label: root.task.title;
+                    accessible-checkable: true;
+                    accessible-checked: root.task.done;
+                    accessible-action-default => { root.toggle(); }
+                    tick-touch := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.toggle(); }
+                    }
+                    Check {
+                        x: 8px;
+                        done: root.task.done;
+                        has-hover: tick-touch.has-hover;
+                    }
+                }
+                Text {
+                    horizontal-stretch: 1;
+                    // Without this, a long title would widen the row instead of being cut.
+                    preferred-width: 0px;
+                    text: root.task.title;
+                    font-family: App.font-for(root.task.title);
+                    color: root.task.done ? Theme.muted : Theme.text;
+                    vertical-alignment: center;
+                    overflow: elide;
+                    accessible-role: none;
+                }
+                if root.task.important: Rectangle {
+                    width: 18px * Theme.scale;
+                    ImportantDot { background: root.task.done ? Theme.muted : Theme.accent; }
+                }
+                Rectangle {
+                    width: more.width;
+                    more := IconButton {
+                        height: min(Theme.control-height, Theme.row-height);
+                        // Hidden buttons keep their place, so titles do not jump on hover.
+                        visible: root.hovered || root.current;
+                        label: @tr("Task menu");
+                        icon: Icons.more;
+                        clicked => { root.show-menu(line.x + line.width, root.height, true); }
+                    }
+                }
+            }
+        }
+        if root.focused: FocusRing { }
+    }
+}
+
+/// The rows, their keyboard and their drag handles.
+export component TaskList inherits FocusScope {
+    in property <bool> panel-shown;
+    callback open(id: string, by-keyboard: bool);
+
+    property <bool> ring;
+    /// The task whose menu is open, as it was then: the list may change meanwhile.
+    property <TaskRow> menu-task;
+    property <int> menu-index;
+    property <int> menu-rows;
+    property <length> menu-x;
+    property <bool> menu-ends;
+    property <bool> menu-open: menu.is-open;
+    property <length> menu-y;
+
+    /// Row under the pointer in the grip strip, or -1.
+    property <int> strip-row: strip.has-hover || strip.dragging ? root.row-at(strip.mouse-y) : -1;
+
+    pure function row-at(y: length) -> int {
+        y >= list.content-y && y < list.content-y + App.tasks.length * Theme.row-height
+            ? floor((y - list.content-y) / Theme.row-height) : -1
+    }
+    function choose(index: int) {
+        if (App.tasks.length == 0) { return; }
+        App.current = clamp(index, 0, App.tasks.length - 1);
+        root.ring = true;
+        list.ensure-row-visible(App.current, ScrollBehavior.instant);
+        if (App.detail-open) { App.open-detail(App.tasks[App.current].id); }
+    }
+    function show-menu(index: int, x: length, y: length, ends: bool) {
+        App.current = index;
+        root.menu-task = App.tasks[index];
+        root.menu-index = index;
+        root.menu-rows = App.tasks.length;
+        root.menu-x = x;
+        root.menu-ends = ends;
+        root.menu-y = list.content-y + index * Theme.row-height + y;
+        menu.show();
+    }
+    public function take-focus(with-ring: bool) {
+        self.focus();
+        root.ring = with-ring;
+    }
+    public function reveal(row: int) {
+        list.ensure-row-visible(row, ScrollBehavior.instant);
+    }
+    public function start-over() {
+        list.content-y = 0px;
+        if (self.has-focus) { root.choose(0); }
+    }
+    public function step(by: int) {
+        root.choose(App.current + by);
+    }
+
+    focus-on-click: false;
+    accessible-role: AccessibleRole.list;
+    accessible-label: App.day-title;
+    accessible-item-count: App.tasks.length;
+    accessible-delegate-focus: App.current;
+
+    focus-gained(reason) => {
+        root.ring = reason != FocusReason.pointer-click;
+        if (App.current < 0) { root.choose(0); }
+    }
+    key-pressed(event) => {
+        if (App.tasks.length == 0) { return reject; }
+        if (event.modifiers.control || event.modifiers.alt || event.modifiers.meta) { return reject; }
+        if (event.text == Key.DownArrow) {
+            // The first press after a click only shows where the keyboard is.
+            root.choose(App.current + 1);
+            return accept;
+        }
+        if (event.text == Key.UpArrow) {
+            root.choose(App.current - 1);
+            return accept;
+        }
+        if (event.text == Key.Home) {
+            root.choose(0);
+            return accept;
+        }
+        if (event.text == Key.End) {
+            root.choose(App.tasks.length - 1);
+            return accept;
+        }
+        if (event.text == Key.PageUp || event.text == Key.PageDown) {
+            root.choose(App.current + (event.text == Key.PageDown ? 1 : -1)
+                * max(1, floor(list.height / Theme.row-height) - 1));
+            return accept;
+        }
+        if (App.current < 0) { return reject; }
+        if (event.text == Key.Space) {
+            App.toggle(App.tasks[App.current].id);
+            return accept;
+        }
+        if (event.text == Key.Return) {
+            root.open(App.tasks[App.current].id, true);
+            return accept;
+        }
+        if (event.text == Key.Delete) {
+            App.delete(App.tasks[App.current].id);
+            return accept;
+        }
+        if (event.text == Key.Menu || (event.text == Key.F10 && event.modifiers.shift)) {
+            root.show-menu(App.current, root.width - 32px, Theme.row-height, true);
+            return accept;
+        }
+        reject
+    }
+
+    area := Rectangle {
+        clip: true;
+        hover-watch := TouchArea { }
+        list := ListView {
+            for task[i] in App.tasks: TaskLine {
+                width: list.width;
+                task: task;
+                index: i;
+                current: i == App.current && (root.has-focus || root.panel-shown || root.menu-open);
+                focused: i == App.current && root.has-focus && root.ring;
+                grip-hover: i == root.strip-row && !strip.dragging;
+                dragged: strip.dragging && task.id == strip.drag-id;
+                open => { root.open(task.id, false); }
+                toggle => { App.toggle(task.id); }
+                show-menu(x, y, ends) => { root.show-menu(i, x, y, ends); }
+            }
+        }
+        bar := ScrollBar {
+            x: parent.width - 18px;
+            y: 0;
+            height: 100%;
+            content-y <=> list.content-y;
+            content-height: list.content-height;
+            near: hover-watch.has-hover;
+        }
+
+        // One strip for every row: the row a drag started on may scroll out of existence.
+        strip := TouchArea {
+            in-out property <bool> dragging;
+            in-out property <string> drag-id;
+            property <string> drag-title;
+            property <int> drag-from;
+            /// The gap between two rows that the task would go to.
+            property <int> gap: clamp(round((self.mouse-y - list.content-y) / Theme.row-height), 0, App.tasks.length);
+            x: 8px;
+            y: 0;
+            width: 24px;
+            height: 100%;
+            mouse-cursor: root.strip-row >= 0 ? (self.dragging ? MouseCursor.grabbing : MouseCursor.grab) : MouseCursor.default;
+            pointer-event(event) => {
+                if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left && root.strip-row >= 0) {
+                    self.drag-from = root.strip-row;
+                    self.drag-id = App.tasks[self.drag-from].id;
+                    self.drag-title = App.tasks[self.drag-from].title;
+                    self.dragging = true;
+                } else if (event.kind == PointerEventKind.cancel) {
+                    self.dragging = false;
+                } else if (event.kind == PointerEventKind.up && self.dragging) {
+                    self.dragging = false;
+                    App.move(self.drag-id, self.gap > self.drag-from ? self.gap - 1 : self.gap);
+                }
+            }
+        }
+        Timer {
+            interval: 16ms;
+            running: strip.dragging && (strip.mouse-y < 24px || strip.mouse-y > area.height - 24px);
+            triggered => {
+                list.content-y = clamp(list.content-y + (strip.mouse-y < 24px ? 6px : -6px),
+                    min(0px, list.height - list.content-height), 0px);
+            }
+        }
+        if strip.dragging: Rectangle {
+            x: 40px;
+            y: list.content-y + strip.gap * Theme.row-height - 1px;
+            width: parent.width - 80px;
+            height: 2px;
+            border-radius: 1px;
+            background: Theme.accent;
+            animate y { duration: Theme.motion; easing: ease-out; }
+        }
+        if strip.dragging: Rectangle {
+            x: 40px;
+            y: clamp(strip.mouse-y - self.height / 2, 0px, area.height - self.height);
+            width: min(ghost.preferred-width + 24px, parent.width - 80px);
+            height: Theme.control-height;
+            border-radius: Theme.radius;
+            border-width: 1px;
+            border-color: Theme.accent;
+            background: Theme.bg;
+            ghost := Text {
+                x: 12px;
+                width: parent.width - 24px;
+                height: 100%;
+                text: strip.drag-title;
+                font-family: App.font-for(self.text);
+                color: Theme.text;
+                vertical-alignment: center;
+                overflow: elide;
+                accessible-role: none;
+            }
+        }
+        menu := TaskMenu {
+            x: root.menu-ends ? root.menu-x - self.width : root.menu-x;
+            y: root.menu-y;
+            important: root.menu-task.important;
+            can-move-up: root.menu-index > 0;
+            can-move-down: root.menu-index < root.menu-rows - 1;
+            open => { root.open(root.menu-task.id, true); }
+            toggle-important => { App.toggle-important(root.menu-task.id); }
+            move-up => { App.move-by(root.menu-task.id, -1); }
+            move-down => { App.move-by(root.menu-task.id, 1); }
+            delete => { App.delete(root.menu-task.id); }
+        }
+    }
+}

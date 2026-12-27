@@ -1,0 +1,41 @@
+export enum AccentColor { green, blue, purple, orange, pink, gray }
+
+/// Every colour and size of the app. Values come from docs/02-PRD.md, section 5.
+export global Theme {
+    in property <bool> dark;
+    in property <AccentColor> accent-color;
+    in property <float> scale: 1;
+    in property <bool> compact;
+    in property <bool> animated: true;
+
+    out property <color> bg: dark ? #15171A : #FFFFFF;
+    out property <color> surface: dark ? #1D2024 : #F5F6F7;
+    out property <color> line: dark ? #2C3036 : #E4E6E9;
+    out property <color> text: dark ? #E8EAED : #1A1D21;
+    out property <color> muted: dark ? #9AA1AB : #5F6670;
+    /// For what needs attention. There is no red in this app.
+    out property <color> warning: dark ? #D9A441 : #8A5A00;
+    out property <color> accent: accent-of(accent-color);
+    out property <color> on-accent: bg;
+    /// Behind something the pointer is on, over `bg` and over `surface`.
+    out property <color> hover: line.with-alpha(0.5);
+
+    out property <length> title-size: 22px * scale;
+    out property <length> heading-size: 16px * scale;
+    out property <length> body-size: 14px * scale;
+    out property <length> small-size: 12px * scale;
+    out property <length> row-height: (compact ? 32px : 40px) * scale;
+    out property <length> control-height: 32px * scale;
+    out property <length> icon-size: 16px * scale;
+    out property <length> radius: 6px;
+    out property <duration> motion: animated ? 140ms : 0ms;
+
+    pure public function accent-of(which: AccentColor) -> color {
+        if (which == AccentColor.blue) { return dark ? #84B3EE : #2B5FA8; }
+        if (which == AccentColor.purple) { return dark ? #B7A0E8 : #6A4BA3; }
+        if (which == AccentColor.orange) { return dark ? #E8A06B : #9A4A12; }
+        if (which == AccentColor.pink) { return dark ? #EC97B4 : #A33A63; }
+        if (which == AccentColor.gray) { return dark ? #C3C9D1 : #3F4650; }
+        return dark ? #6FBFA8 : #2F6F5E;
+    }
+}

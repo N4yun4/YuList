@@ -1,0 +1,116 @@
+import { Palette } from "std-widgets.slint";
+import { App, StartProblem, View } from "app.slint";
+import { NavItem } from "components.slint";
+import { DayView } from "day.slint";
+import { ProblemScreen } from "problem.slint";
+import { Theme } from "theme.slint";
+
+export { App, Theme }
+
+export component MainWindow inherits Window {
+    property <bool> ready: App.problem == StartProblem.none;
+    property <bool> dark: Theme.dark;
+    property <View> view: App.view;
+
+    title: "YuList";
+    preferred-width: 960px;
+    preferred-height: 640px;
+    min-width: 720px;
+    min-height: 480px;
+    always-on-top: App.always-on-top;
+    background: Theme.bg;
+    default-font-family: App.ui-font;
+    default-font-size: Theme.body-size;
+    forward-focus: keys;
+
+    function follow-theme() {
+        Palette.color-scheme = Theme.dark ? ColorScheme.dark : ColorScheme.light;
+    }
+    init => { root.follow-theme(); }
+    changed dark => { root.follow-theme(); }
+    // Whatever had the keyboard may be gone now, and shortcuts need something focused.
+    changed view => { keys.focus(); }
+    changed ready => { keys.focus(); }
+
+    keys := FocusScope {
+        focus-on-tab-navigation: false;
+        // Before the text fields, which have no use for these.
+        capture-key-pressed(event) => {
+            if (!root.ready || App.view != View.day) { return reject; }
+            if (event.modifiers.control && !event.modifiers.alt && !event.modifiers.shift) {
+                if (event.text == "n" || event.text == "N") {
+                    day.focus-add();
+                    return accept;
+                }
+                if (event.text == "t" || event.text == "T") {
+                    App.go-today();
+                    return accept;
+                }
+            }
+            if (event.modifiers.alt && !event.modifiers.control) {
+                if (event.text == Key.LeftArrow) {
+                    App.step-day(-1);
+                    return accept;
+                }
+                if (event.text == Key.RightArrow) {
+                    App.step-day(1);
+                    return accept;
+                }
+            }
+            reject
+        }
+        // After them: a field keeps its own arrows and Ctrl+Z.
+        key-pressed(event) => {
+            if (!root.ready || App.view != View.day) { return reject; }
+            if (event.modifiers.control && !event.modifiers.alt && !event.modifiers.shift
+                && (event.text == "z" || event.text == "Z")) {
+                App.undo();
+                return accept;
+            }
+            if (event.text == Key.Escape) {
+                if (App.detail-open) { App.close-detail(); }
+                day.focus-list();
+                return accept;
+            }
+            if (event.text == Key.DownArrow || event.text == Key.UpArrow) {
+                day.focus-list();
+                return accept;
+            }
+            reject
+        }
+
+        Rectangle {
+            visible: root.ready;
+            sidebar := Rectangle {
+                x: 0;
+                width: 184px * max(1, Theme.scale);
+                background: Theme.surface;
+                accessible-role: tab-list;
+                VerticalLayout {
+                    padding: 12px;
+                    padding-top: 20px;
+                    spacing: 4px;
+                    NavItem {
+                        label: @tr("Day");
+                        active: App.view == View.day;
+                        clicked => { App.view = View.day; }
+                    }
+                    Rectangle { vertical-stretch: 1; }
+                    NavItem {
+                        label: @tr("Settings");
+                        active: App.view == View.settings;
+                        clicked => { App.view = View.settings; }
+                    }
+                }
+            }
+            content := Rectangle {
+                x: sidebar.width;
+                width: parent.width - sidebar.width;
+                day := DayView { visible: App.view == View.day; }
+                // The settings screen goes here.
+                if App.view == View.settings: Rectangle { }
+            }
+        }
+        if !root.ready: ProblemScreen { }
+    }
+}

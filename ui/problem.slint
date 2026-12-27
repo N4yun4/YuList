@@ -1,0 +1,77 @@
+import { App, StartProblem } from "app.slint";
+import { TextButton } from "components.slint";
+import { Theme } from "theme.slint";
+
+/// Shown instead of the app when the task file cannot be used.
+export component ProblemScreen inherits Rectangle {
+    background: Theme.bg;
+    VerticalLayout {
+        alignment: center;
+        HorizontalLayout {
+            alignment: center;
+            VerticalLayout {
+                width: min(440px * Theme.scale, root.width - 64px);
+                spacing: 12px;
+                Text {
+                    text: App.problem == StartProblem.damaged ? @tr("Your task file is damaged")
+                        : App.problem == StartProblem.too-new ? @tr("These tasks need a newer YuList")
+                        : App.problem == StartProblem.in-use ? @tr("Your tasks are open in another window")
+                        : @tr("Your task file could not be opened");
+                    color: Theme.text;
+                    font-size: Theme.title-size;
+                    font-weight: 600;
+                    wrap: word-wrap;
+                }
+                Text {
+                    text: App.problem == StartProblem.damaged ? @tr("Nothing is deleted. The damaged file stays in the data folder, under another name.")
+                        : App.problem == StartProblem.too-new ? @tr("They were saved by a later version of the app. Nothing was changed. Install that version to open them.")
+                        : App.problem == StartProblem.in-use ? @tr("Close the other YuList, then try again.")
+                        : @tr("Nothing was changed. Check that the data folder can be read and written, then try again.");
+                    color: Theme.muted;
+                    wrap: word-wrap;
+                }
+                if App.problem == StartProblem.damaged && App.backup-tasks > 0: Text {
+                    text: @tr("The latest backup is from {0} and has {n} task." | "The latest backup is from {0} and has {n} tasks." % App.backup-tasks, App.backup-date);
+                    color: Theme.text;
+                    wrap: word-wrap;
+                }
+                if App.problem == StartProblem.damaged && App.backup-tasks == 0: Text {
+                    text: @tr("There is no backup to restore.");
+                    color: Theme.text;
+                    wrap: word-wrap;
+                }
+                Text {
+                    text: App.data-folder;
+                    color: Theme.muted;
+                    font-size: Theme.small-size;
+                    wrap: char-wrap;
+                }
+                if App.recovery-failed: Text {
+                    text: @tr("That did not work. Check that the data folder can be written, then try again.");
+                    color: Theme.warning;
+                    wrap: word-wrap;
+                    accessible-live-region: polite;
+                }
+                Rectangle { height: 4px; }
+                HorizontalLayout {
+                    alignment: start;
+                    spacing: 8px;
+                    if App.problem == StartProblem.damaged && App.backup-tasks > 0: TextButton {
+                        label: @tr("Restore backup");
+                        primary: true;
+                        clicked => { App.restore-backup(); }
+                    }
+                    if App.problem == StartProblem.damaged: TextButton {
+                        label: @tr("Start empty");
+                        clicked => { App.start-empty(); }
+                    }
+                    if App.problem == StartProblem.in-use || App.problem == StartProblem.unreadable: TextButton {
+                        label: @tr("Try again");
+                        primary: true;
+                        clicked => { App.try-again(); }
+                    }
+                }
+            }
+        }
+    }
+}

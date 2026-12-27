@@ -3,6 +3,7 @@ name = "yulist"
 version = "0.1.0"
 edition = "2024"
 publish = false
+default-run = "yulist"
 
 [features]
 crash-test = []
@@ -21,9 +22,18 @@ redb = "5.0.1"
 rfd = { version = "0.18", default-features = false }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+slint = { version = "=1.19.1", default-features = false, features = [
+    "std",
+    "compat-1-18",
+    "backend-winit",
+    "renderer-software",
+    "accessibility",
+] }
 windows-sys = { version = "0.61", features = [
     "Win32_Foundation",
     "Win32_Globalization",
+    "Win32_Graphics_Dwm",
+    "Win32_Graphics_Gdi",
     "Win32_Security",
     "Win32_System_Registry",
     "Win32_System_Threading",
@@ -31,7 +41,11 @@ windows-sys = { version = "0.61", features = [
     "Win32_UI_WindowsAndMessaging",
 ] }
 
+[build-dependencies]
+slint-build = { version = "=1.19.1", default-features = false, features = ["compat-1-18"] }
+
 [dev-dependencies]
+i-slint-backend-testing = "=1.19.1"
 tempfile = "3"
 
 [profile.release]
