@@ -378,7 +378,7 @@ Kejadian               kunci: (id pengulangan, tanggal asli)
 | Kejadian | Perilaku |
 |---|---|
 | Berkas data rusak | Berkas asli tidak dihapus. Tawarkan pulihkan dari cadangan atau mulai kosong |
-| Gagal menulis | Tampilkan pesan, kembalikan tampilan ke keadaan yang tersimpan |
+| Gagal menulis | Tampilkan pesan, buka ulang berkas data, dan kembalikan daftar ke keadaan yang tersimpan. Teks yang sedang diketik tidak dihapus |
 | Tanggal berganti saat aplikasi terbuka | "Hari ini" diperbarui otomatis, juga setelah laptop bangun dari tidur |
 | Berkas impor tidak valid | Ditolak seluruhnya, data lama tidak berubah |
 
