@@ -6,6 +6,7 @@ use jiff::Timestamp;
 
 use super::{Bridge, StartProblem, now};
 use crate::app::{AppState, locale};
+use crate::platform::autostart;
 use crate::store::{self, Backup, ImportError, Settings, Store, StoreError};
 
 impl Bridge {
@@ -20,12 +21,31 @@ impl Bridge {
         }
     }
 
-    /// Damage can show in either step: the settings are read only in the second.
+    /// Starts a new file only where there never was one.
     pub(super) fn open_state(&self) -> Result<AppState, StoreError> {
+        match store::file_is_missing(&self.dir)? {
+            true => Err(StoreError::Missing),
+            false => self.open_or_create(),
+        }
+    }
+
+    /// Damage can show in either step: the settings are read only in the second.
+    fn open_or_create(&self) -> Result<AppState, StoreError> {
         AppState::open(Store::open(&self.dir)?, now())
     }
 
-    pub(super) fn start(&self, state: AppState) {
+    pub(super) fn start(&self, mut state: AppState) {
+        // A file that was made anew does not know of the entry that is still there. The switch in
+        // the settings has to show it, or nothing in the app could remove it.
+        let entry = self.run_value.as_deref().and_then(autostart::get);
+        if entry.is_some() && !state.settings().autostart {
+            let settings = Settings {
+                autostart: true,
+                ..state.settings().clone()
+            };
+            // If this fails, the next start tries again.
+            let _ = state.update_settings(settings, now());
+        }
         let settings = state.settings().clone();
         *self.state.borrow_mut() = Some(state);
         self.ui(|_, app| {
@@ -42,12 +62,13 @@ impl Bridge {
     pub(super) fn show_problem(&self, error: &StoreError) {
         let problem = match error {
             StoreError::Corrupt => StartProblem::Damaged,
+            StoreError::Missing => StartProblem::Missing,
             StoreError::TooNew(_) => StartProblem::TooNew,
             StoreError::InUse => StartProblem::InUse,
             StoreError::Io(_) => StartProblem::Unreadable,
         };
         let backup = match error {
-            StoreError::Corrupt => self.useful_backup(),
+            StoreError::Corrupt | StoreError::Missing => self.useful_backup(),
             _ => None,
         };
         self.ui(|_, app| {
@@ -86,14 +107,18 @@ impl Bridge {
             Ok(state) => self.start(state),
             Err(_) => {
                 // The backup may be what has changed, so look again for what can be offered.
-                self.show_problem(&StoreError::Corrupt);
+                self.show_problem(&match store::file_is_missing(&self.dir) {
+                    Ok(true) => StoreError::Missing,
+                    _ => StoreError::Corrupt,
+                });
                 self.ui(|_, app| app.set_recovery_failed(true));
             }
         }
     }
 
-    /// Moves the damaged file aside and opens a new one with the tasks of the backup. If any
-    /// of that fails, the damaged file is back in its place, so the next start says so again.
+    /// Opens a new file with the tasks of the backup, after moving a damaged one aside. If any of
+    /// that fails, the folder is as before: the damaged file is back in its place, or no file is
+    /// there. If the damaged one could not go back, `file_is_missing` finds it at the next start.
     fn replace_damaged(&self, backup: Option<&Path>) -> Result<AppState, ImportError> {
         if let Some(backup) = backup {
             store::check(backup)?;
@@ -104,20 +129,25 @@ impl Bridge {
             }
             Ok(state)
         };
-        match self.open_state() {
-            Err(StoreError::Corrupt) => {}
-            // The damaged file has gone, or an earlier attempt could not put it back.
+        let aside = match self.open_state() {
+            Err(StoreError::Corrupt) => {
+                Some(store::set_aside_corrupt(&self.dir).map_err(StoreError::from)?)
+            }
+            Err(StoreError::Missing) => None,
+            // The damaged file has gone, and there is nothing else.
             Ok(state) if state.store().all().is_ok_and(|tasks| tasks.is_empty()) => {
                 return fill(state);
             }
             // Someone has put a good file there meanwhile. It is not ours to replace.
             other => return Ok(other?),
-        }
-        let aside = store::set_aside_corrupt(&self.dir).map_err(StoreError::from)?;
-        let filled = self.open_state().map_err(ImportError::from).and_then(fill);
-        filled.inspect_err(|_| {
-            // Nothing more can be done if this fails: both files are still in the folder.
-            let _ = store::put_back(&self.dir, &aside);
+        };
+        let new = self.open_or_create().map_err(ImportError::from);
+        new.and_then(fill).inspect_err(|_| {
+            // Nothing more can be done if this fails: every file is still in the folder.
+            let _ = match &aside {
+                Some(aside) => store::put_back(&self.dir, aside),
+                None => store::set_aside_unfinished(&self.dir),
+            };
         })
     }
 }

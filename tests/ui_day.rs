@@ -10,7 +10,7 @@ use i_slint_backend_testing::{self as testing, AccessibleRole, ElementHandle};
 use jiff::{Timestamp, ToSpan, ZonedDateTime};
 use slint::platform::{Key, PointerEventButton, WindowEvent};
 use slint::{ComponentHandle, LogicalPosition};
-use yulist::app::bridge::{App, Theme, Ui, View, build};
+use yulist::app::bridge::{App, StartProblem, Theme, Ui, View, build};
 use yulist::app::{AppState, locale};
 use yulist::domain::{Period, Task};
 use yulist::store::{self, Density, FirstDay, Settings, Store, ThemeChoice};
@@ -1233,4 +1233,85 @@ fn the_clock_does_not_take_the_undo_of_a_deletion_away() {
     let tasks = saved(dir.path(), ui);
     assert_eq!(tasks.len(), 1);
     assert_eq!(tasks[0].note, "typed text!");
+}
+
+fn problem(ui: &Ui) -> StartProblem {
+    ui.window().global::<App>().get_problem()
+}
+
+#[test]
+fn a_first_start_asks_nothing() {
+    testing::init_no_event_loop();
+    let dir = tempfile::tempdir().unwrap();
+    for folder in [dir.path().to_owned(), dir.path().join("new")] {
+        let ui = open(&folder);
+        assert_eq!(problem(&ui), StartProblem::None);
+        assert!(rows(&ui).is_empty());
+    }
+}
+
+#[test]
+fn a_missing_task_file_can_be_restored_from_a_backup() {
+    testing::init_no_event_loop();
+    let dir = tempfile::tempdir().unwrap();
+    damaged_with_backups(dir.path());
+    let file = dir.path().join("yulist.redb");
+    std::fs::remove_file(&file).unwrap();
+    let ui = open(dir.path());
+    assert_eq!(problem(&ui), StartProblem::Missing);
+    assert_eq!(ui.window().global::<App>().get_backup_tasks(), 2);
+    assert!(!file.exists(), "nothing may change before the choice");
+    let buttons = by_role(&ui, AccessibleRole::Button);
+    assert_eq!(buttons.len(), 2);
+    buttons[0].invoke_accessible_default_action();
+    assert_eq!(rows(&ui), ["one", "two"]);
+    drop(ui);
+    assert_eq!(rows(&open(dir.path())), ["one", "two"]);
+}
+
+#[test]
+fn starting_empty_without_the_task_file_is_asked_only_once() {
+    testing::init_no_event_loop();
+    let dir = tempfile::tempdir().unwrap();
+    damaged_with_backups(dir.path());
+    std::fs::remove_file(dir.path().join("yulist.redb")).unwrap();
+    let ui = open(dir.path());
+    let buttons = by_role(&ui, AccessibleRole::Button);
+    assert_eq!(problem(&ui), StartProblem::Missing);
+    buttons[1].invoke_accessible_default_action();
+    assert_eq!(problem(&ui), StartProblem::None);
+    drop(ui);
+    let ui = open(dir.path());
+    assert_eq!(problem(&ui), StartProblem::None);
+    assert!(rows(&ui).is_empty());
+}
+
+#[test]
+fn a_damaged_file_that_was_only_set_aside_is_not_forgotten() {
+    testing::init_no_event_loop();
+    let dir = tempfile::tempdir().unwrap();
+    damage(dir.path());
+    store::set_aside_corrupt(dir.path()).unwrap();
+    let ui = open(dir.path());
+    assert_eq!(problem(&ui), StartProblem::Missing);
+    let buttons = by_role(&ui, AccessibleRole::Button);
+    assert_eq!(buttons.len(), 1, "there is no backup");
+    buttons[0].invoke_accessible_default_action();
+    drop(ui);
+    assert_eq!(problem(&open(dir.path())), StartProblem::None);
+}
+
+#[test]
+fn a_restore_that_cannot_work_leaves_the_file_missing() {
+    testing::init_no_event_loop();
+    let dir = tempfile::tempdir().unwrap();
+    let backups = damaged_with_backups(dir.path());
+    std::fs::remove_file(dir.path().join("yulist.redb")).unwrap();
+    let ui = open(dir.path());
+    backups.iter().for_each(spoil);
+    by_role(&ui, AccessibleRole::Button)[0].invoke_accessible_default_action();
+    assert_eq!(problem(&ui), StartProblem::Missing);
+    assert!(ui.window().global::<App>().get_recovery_failed());
+    drop(ui);
+    assert_eq!(problem(&open(dir.path())), StartProblem::Missing);
 }

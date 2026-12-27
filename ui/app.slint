@@ -7,7 +7,7 @@ export enum Notice {
 }
 export enum TitleIssue { none, empty, too-long }
 /// Why there is no task list to show.
-export enum StartProblem { none, damaged, too-new, in-use, unreadable }
+export enum StartProblem { none, damaged, missing, too-new, in-use, unreadable }
 
 /// Task ids do not fit in an int, so they travel as text.
 export struct TaskRow { id: string, title: string, done: bool, important: bool }

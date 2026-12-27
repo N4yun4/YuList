@@ -1,5 +1,6 @@
 //! Everything that moves tasks in and out of the database as JSON files.
 
+use std::cmp::Reverse;
 use std::collections::HashSet;
 use std::fs::File;
 use std::io::{BufReader, ErrorKind, Write};
@@ -19,6 +20,7 @@ use crate::domain::{Period, Task, clean_title};
 const APP: &str = "YuList";
 const SCHEMA: u32 = 1;
 const BACKUP_DIR: &str = "backups";
+const CORRUPT: &str = "yulist.corrupt-";
 const UNFINISHED: &str = "yulist.unfinished.redb";
 const DAILY: &str = "yulist-";
 const BEFORE_IMPORT: &str = "before-import-";
@@ -103,14 +105,17 @@ pub fn daily_backup(store: &Store, dir: &Path, today: Date) -> Result<bool, Stor
     Ok(true)
 }
 
-/// Newest first; on the same date the copies made before an import or wipe come first.
+/// The one written last comes first. The names do not tell: a daily one has no time in its name,
+/// and after midnight it can still have the date of the day before.
 pub fn backups(dir: &Path) -> Vec<Backup> {
     let Ok(entries) = std::fs::read_dir(dir.join(BACKUP_DIR)) else {
         return Vec::new();
     };
-    let mut found: Vec<(Option<i64>, Backup)> = entries
+    let mut found: Vec<_> = entries
         .filter_map(|entry| {
-            let path = entry.ok()?.path();
+            let entry = entry.ok()?;
+            let written = entry.metadata().and_then(|data| data.modified()).ok();
+            let path = entry.path();
             let (kind, date, made) = dated(&path)?;
             let backup = Backup {
                 kind,
@@ -119,10 +124,10 @@ pub fn backups(dir: &Path) -> Vec<Backup> {
                 tasks: count_tasks(&path)?,
                 path,
             };
-            Some((made.map(|(millis, _)| millis), backup))
+            Some(((written, date, made.map(|(millis, _)| millis)), backup))
         })
         .collect();
-    found.sort_by_key(|(made_at, backup)| std::cmp::Reverse((backup.date, *made_at)));
+    found.sort_by_key(|(age, _)| Reverse(*age));
     found.into_iter().map(|(_, backup)| backup).collect()
 }
 
@@ -132,11 +137,36 @@ pub fn wipe(store: &Store, dir: &Path, now: Timestamp) -> Result<(), StoreError>
     store.replace_all(&[])
 }
 
+/// Whether there is no database although backups or a damaged one show that there was. Opening the
+/// store would then start an empty one, as on a first start.
+pub fn file_is_missing(dir: &Path) -> std::io::Result<bool> {
+    if dir.join(FILE).try_exists()? {
+        return Ok(false);
+    }
+    let entries = match std::fs::read_dir(dir) {
+        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(false),
+        other => other?,
+    };
+    let set_aside = entries.flatten().any(|entry| {
+        let name = entry.file_name();
+        name.to_str()
+            .is_some_and(|name| name.starts_with(CORRUPT) && name.ends_with(".redb"))
+    });
+    let backed_up = || {
+        std::fs::read_dir(dir.join(BACKUP_DIR)).is_ok_and(|entries| {
+            entries
+                .flatten()
+                .any(|entry| dated(&entry.path()).is_some())
+        })
+    };
+    Ok(set_aside || backed_up())
+}
+
 /// Renames a damaged database out of the way so that a new one can be created.
 pub fn set_aside_corrupt(dir: &Path) -> std::io::Result<PathBuf> {
     let mut number = 1u32;
     loop {
-        let target = dir.join(format!("yulist.corrupt-{number}.redb"));
+        let target = dir.join(format!("{CORRUPT}{number}.redb"));
         // `rename` replaces an existing file, so the name has to be free.
         if !target.try_exists()? {
             std::fs::rename(dir.join(FILE), &target)?;
@@ -146,15 +176,19 @@ pub fn set_aside_corrupt(dir: &Path) -> std::io::Result<PathBuf> {
     }
 }
 
-/// Takes back `set_aside_corrupt`, for when the new database could not be filled. That one is
-/// moved to a fixed name, over what an earlier attempt left there.
+/// Takes back `set_aside_corrupt`, for when the new database could not be filled.
 pub fn put_back(dir: &Path, aside: &Path) -> std::io::Result<()> {
-    let file = dir.join(FILE);
-    match std::fs::rename(&file, dir.join(UNFINISHED)) {
-        Err(error) if error.kind() != ErrorKind::NotFound => return Err(error),
-        _ => {}
+    set_aside_unfinished(dir)?;
+    std::fs::rename(aside, dir.join(FILE))
+}
+
+/// Moves a new database that could not be filled, if there is one, to a fixed name, over what an
+/// earlier attempt left there.
+pub fn set_aside_unfinished(dir: &Path) -> std::io::Result<()> {
+    match std::fs::rename(dir.join(FILE), dir.join(UNFINISHED)) {
+        Err(error) if error.kind() != ErrorKind::NotFound => Err(error),
+        _ => Ok(()),
     }
-    std::fs::rename(aside, file)
 }
 
 fn load(path: &Path) -> Result<Vec<Task>, ImportError> {

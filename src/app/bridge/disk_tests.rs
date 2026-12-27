@@ -202,6 +202,51 @@ fn a_restore_that_fails_anywhere_leaves_the_damaged_file_in_place() {
 }
 
 #[test]
+fn a_restore_that_fails_anywhere_asks_again_when_the_file_was_missing() {
+    testing::init_no_event_loop();
+    let recover_failing_after = |writes: u32| {
+        let dir = tempfile::tempdir().unwrap();
+        seed(dir.path(), english(), &["one", "two"]);
+        let store = Store::open(dir.path()).unwrap();
+        store::daily_backup(&store, dir.path(), today()).unwrap();
+        drop(store);
+        std::fs::remove_file(dir.path().join("yulist.redb")).unwrap();
+        let ui = open(dir.path());
+        disk::fail_after(writes);
+        by_role(&ui, AccessibleRole::Button)[0].invoke_accessible_default_action();
+        let held_out = disk::still_waiting();
+        if labels(&ui, AccessibleRole::Tab).is_empty() {
+            let app = ui.window().global::<App>();
+            assert!(app.get_recovery_failed());
+            assert_eq!(app.get_problem(), super::StartProblem::Missing);
+            drop(ui);
+            let ui = open(dir.path());
+            let app = ui.window().global::<App>();
+            assert_eq!(app.get_problem(), super::StartProblem::Missing);
+            by_role(&ui, AccessibleRole::Button)[0].invoke_accessible_default_action();
+            assert_eq!(rows(&ui), ["one", "two"], "write {writes}");
+        } else {
+            assert_eq!(rows(&ui), ["one", "two"], "write {writes}");
+        }
+        held_out
+    };
+    assert!((0..200).any(recover_failing_after));
+}
+
+#[test]
+fn a_task_file_that_vanishes_is_reported_and_not_replaced() {
+    let (dir, ui) = start(&["a"]);
+    ui.tick(super::now());
+    std::fs::remove_file(dir.path().join("yulist.redb")).unwrap();
+    disk::fail_after(0);
+    press(&ui, Key::DownArrow);
+    press(&ui, Key::Space);
+    assert!(shown(&ui, "Your task file is missing"));
+    click(&one(&ui, "Restore backup"));
+    assert_eq!(rows(&ui), ["a"]);
+}
+
+#[test]
 fn a_note_that_the_clock_cannot_save_stays_in_the_panel() {
     let (dir, ui) = start(&["a"]);
     set_width(&ui, 960.);

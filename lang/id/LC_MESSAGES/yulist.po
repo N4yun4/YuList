@@ -112,6 +112,12 @@ msgstr "Berkas tugasmu rusak"
 msgid "Nothing is deleted. The damaged file stays in the data folder, under another name."
 msgstr "Tidak ada yang dihapus. Berkas yang rusak tetap ada di folder data dengan nama lain."
 
+msgid "Your task file is missing"
+msgstr "Berkas tugasmu tidak ditemukan"
+
+msgid "YuList has been used here before, but its task file is no longer in the data folder. If you moved it, close YuList, put it back and open YuList again."
+msgstr "YuList pernah dipakai di sini, tetapi berkas tugasnya sudah tidak ada di folder data. Kalau kamu memindahkannya, tutup YuList, kembalikan berkasnya, lalu buka YuList lagi."
+
 msgid "The latest backup is from {0} and has {n} task."
 msgid_plural "The latest backup is from {0} and has {n} tasks."
 msgstr[0] "Cadangan terbaru dari {0} dan berisi {n} tugas."

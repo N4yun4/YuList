@@ -12,6 +12,6 @@ pub use settings::{
     WindowPlace,
 };
 pub use transfer::{
-    Backup, BackupKind, ImportError, backups, check, daily_backup, export, import, put_back,
-    set_aside_corrupt, wipe,
+    Backup, BackupKind, ImportError, backups, check, daily_backup, export, file_is_missing, import,
+    put_back, set_aside_corrupt, set_aside_unfinished, wipe,
 };

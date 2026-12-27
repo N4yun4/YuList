@@ -19,6 +19,7 @@ First version.
 - A backup once a day (the last 7 are kept) and before all tasks are replaced or deleted, with
   restore from the settings.
 - Export to and import from a JSON file.
-- A recovery screen for a damaged task file.
+- A recovery screen for a damaged or missing task file.
 - English and Indonesian.
-- Keyboard shortcuts for adding, moving between days, marking, deleting and undoing.
+- Keyboard shortcuts for adding, opening the day view, moving between days, marking, deleting and
+  undoing.

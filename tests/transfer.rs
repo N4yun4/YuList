@@ -1,5 +1,6 @@
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime};
 
 use jiff::Timestamp;
 use jiff::civil::{Date, date};
@@ -277,7 +278,11 @@ fn accepts_the_largest_allowed_id() {
 #[test]
 fn rejects_empty_title() {
     let long = "a".repeat(201);
-    for title in ["", "   ", " padded ", "two\nlines", long.as_str()] {
+    let odd = ["two\nlines", "bell\u{7}", "\u{200B}"];
+    for title in ["", "   ", " padded ", long.as_str()]
+        .into_iter()
+        .chain(odd)
+    {
         let content = document(|d| d["tasks"][0]["title"] = json!(title));
         assert_rejected(&content, ImportError::Invalid);
     }
@@ -426,4 +431,26 @@ fn check_accepts_what_import_accepts() {
     let bad = write(dir.path(), "{}");
     assert_eq!(check(&bad), Err(ImportError::NotYuList));
     assert!(matches!(check(dir.path()), Err(ImportError::Io(_))));
+}
+
+#[test]
+fn a_daily_backup_made_after_a_safety_copy_comes_first() {
+    let (dir, store) = filled();
+    let day = jiff::tz::TimeZone::system().to_datetime(now()).date();
+    wipe(&store, dir.path(), now()).unwrap();
+    store.apply(&[Change::Put(task(5, "baru"))]).unwrap();
+    daily_backup(&store, dir.path(), day).unwrap();
+    // The clock of the disk may be too coarse to tell them apart.
+    let written = |kind: BackupKind, second: u64| {
+        let found = backups(dir.path()).into_iter().find(|b| b.kind == kind);
+        let file = fs::File::options().write(true).open(found.unwrap().path);
+        let time = SystemTime::UNIX_EPOCH + Duration::from_secs(second);
+        file.unwrap().set_modified(time).unwrap();
+    };
+    let order = || -> Vec<BackupKind> { backups(dir.path()).iter().map(|b| b.kind).collect() };
+    written(BackupKind::BeforeWipe, 0);
+    written(BackupKind::Daily, 60);
+    assert_eq!(order(), [BackupKind::Daily, BackupKind::BeforeWipe]);
+    written(BackupKind::BeforeWipe, 120);
+    assert_eq!(order(), [BackupKind::BeforeWipe, BackupKind::Daily]);
 }

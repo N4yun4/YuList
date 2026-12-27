@@ -14,7 +14,7 @@ use jiff::{Timestamp, ToSpan, ZonedDateTime};
 use slint::ComponentHandle;
 use slint::platform::{Key, WindowEvent};
 use tempfile::TempDir;
-use yulist::app::bridge::{App, Theme, Ui, View, build, build_with};
+use yulist::app::bridge::{App, Prefs, Setting, Theme, Ui, View, build, build_with};
 use yulist::app::{AppState, locale};
 use yulist::domain::Task;
 use yulist::platform::autostart;
@@ -945,4 +945,27 @@ fn ctrl_1_goes_to_a_title_that_cannot_be_saved() {
     press_with(&ui, Key::Control, Key::End);
     press(&ui, Key::Backspace);
     assert_eq!(field(&ui, "Title").len(), 200);
+}
+
+#[test]
+fn a_new_file_knows_that_the_app_starts_with_windows() {
+    testing::init_no_event_loop();
+    let run = RunValue::new("recovery");
+    autostart::set(&run.0, Some(Path::new(r"C:\old\yulist.exe"))).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    damage(dir.path());
+    let ui = build_with(dir.path(), Some(&run.0)).unwrap();
+    ui.window().show().unwrap();
+    // The only button is "Start empty", in the language of Windows.
+    click(&by_role(&ui, AccessibleRole::Button)[0]);
+    let prefs = ui.window().global::<Prefs>();
+    assert!(prefs.get_now().autostart);
+    let this = format!("\"{}\"", std::env::current_exe().unwrap().display());
+    assert_eq!(autostart::get(&run.0), Some(this));
+    // So it can be switched off again.
+    prefs.invoke_choose(Setting::Autostart, 0);
+    assert_eq!(autostart::get(&run.0), None);
+    drop(ui);
+    let ui = build_with(dir.path(), Some(&run.0)).unwrap();
+    assert!(!ui.window().global::<Prefs>().get_now().autostart);
 }

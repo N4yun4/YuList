@@ -29,6 +29,8 @@ pub enum Change {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum StoreError {
     Corrupt,
+    /// See `file_is_missing`. `Store::open` does not check for it.
+    Missing,
     InUse,
     TooNew(u32),
     Io(String),
